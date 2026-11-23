@@ -9,4 +9,5 @@
 - Không đưa khóa, var/, .env, dữ liệu cá nhân thật vào Git/log/prompt. Không dùng ảnh có khóa API từ hội thoại làm dữ liệu.
 - Không gắn nhãn đạt M1/M7/M9 khi chưa chạy mô hình và đánh giá thật. Không bịa biên bản, đóng góp, số đo hay ROI.
 - AI hỗ trợ phải ghi docs/khai_bao_ai.md; người phụ trách vẫn phải hiểu và giải thích mã.
+- Giao diện dùng lời ngắn, tự nhiên như website thông thường. Không đưa ghi chú A/B/C, model, HTTP, schema, rubric hoặc tiến độ kỹ thuật vào luồng người dùng. Hiển thị kết quả dễ đọc, không JSON thô; tài liệu kỹ thuật lưu trong docs/.
 - Project code handoff uses the user's bounded Antigravity workflow; auth/authorization and tightly coupled security remain with Codex. No worker commits/pushes/merges.
