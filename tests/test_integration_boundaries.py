@@ -73,8 +73,33 @@ def test_fabricated_citation_is_rejected(env):
     class BadCitation:
         def answer(self, question, sources):
             return {"answer": "Made up", "abstained": False, "model_id": "fixture", "mode": "local",
-                    "citations": [{"document_id": 3, "version": 1, "section": "1", "quote": "Not present"}]}
+                    "citations": [{"document_id": 3, "version": 1, "section": "document", "quote": "Not present"}]}
     c.app.state.ai = BadCitation()
+    assert c.post("/api/v1/answers", headers=auth(t), json={"question": "policy?"}).status_code == 502
+
+
+@pytest.mark.parametrize("mode,extra,status", [("cloud", {}, 503),
+    ("local", {"tool_call": {"name": "create_application", "arguments": {"cv_id": 1, "jd_id": 3}}}, 502)])
+def test_provider_cannot_enable_cloud_or_invoke_writes(env, mode, extra, status):
+    c, t, path, _ = env
+    class Service:
+        def evaluate(self, cv, jd):
+            return {"score": 50, "criteria": [{"criterion": "Python", "label": "met", "cv_evidence": "Python", "explanation": "quoted"}],
+                    "suggestions": [], "model_id": "fixture", "rubric_version": "v1", "mode": mode, **extra}
+    c.app.state.ai = Service()
+    assert c.post("/api/v1/evaluations", headers=auth(t), json={"cv_id": 1, "jd_id": 3}).status_code == status
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT COUNT(*) FROM applications").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 0
+
+
+def test_unknown_source_section_is_not_accepted_as_verified(env):
+    c, t, _, _ = env
+    class Service:
+        def answer(self, question, sources):
+            return {"answer": "8 tuần", "abstained": False, "model_id": "fixture", "mode": "local",
+                    "citations": [{"document_id": 3, "version": 1, "section": "invented-section", "quote": "Thực tập 8 tuần"}]}
+    c.app.state.ai = Service()
     assert c.post("/api/v1/answers", headers=auth(t), json={"question": "policy?"}).status_code == 502
 
 
@@ -84,7 +109,7 @@ def test_reference_quoted_answer_and_explicit_abstention(env):
         def answer(self, question, sources):
             assert all(s["kind"] != "cv" for s in sources)
             return {"answer": "8 tuần", "abstained": False, "model_id": "fixture", "mode": "local",
-                    "citations": [{"document_id": 3, "version": 1, "section": "1", "quote": "Thực tập 8 tuần"}]}
+                    "citations": [{"document_id": 3, "version": 1, "section": "document", "quote": "Thực tập 8 tuần"}]}
     c.app.state.ai = LocalAnswer()
     assert c.post("/api/v1/answers", headers=auth(t), json={"question": "policy?"}).status_code == 200
 

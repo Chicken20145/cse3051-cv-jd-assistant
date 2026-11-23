@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from pypdf import PdfWriter
+from pypdf.generic import NameObject, DictionaryObject, DecodedStreamObject
 
 from conftest import auth
 
@@ -104,6 +105,22 @@ def test_scanned_pdf_is_explicitly_unsupported(env):
                files={"file": ("scan.pdf", buffer.getvalue(), "application/pdf")})
     assert r.status_code == 422
     assert r.json()["error"]["code"] == "PDF_NO_TEXT"
+
+
+def test_text_pdf_can_be_imported_and_read(env):
+    c, t, _, _ = env
+    writer, buffer = PdfWriter(), io.BytesIO()
+    page = writer.add_blank_page(width=200, height=200)
+    font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica")})
+    page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+    stream = DecodedStreamObject()
+    stream.set_data(b"BT /F1 12 Tf 10 10 Td (Python SQLite) Tj ET")
+    page[NameObject("/Contents")] = stream
+    writer.write(buffer)
+    r = c.post("/api/v1/documents/import", headers=auth(t), data={"kind": "cv", "title": "PDF text"},
+               files={"file": ("cv.pdf", buffer.getvalue(), "application/pdf")})
+    assert r.status_code == 201
+    assert r.json()["text"] == "Python SQLite"
 
 
 def test_two_read_tools_are_allowlisted(env):
