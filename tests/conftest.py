@@ -1,4 +1,5 @@
 import pytest
+import time
 from fastapi.testclient import TestClient
 
 
@@ -10,7 +11,7 @@ def env(tmp_path):
 
     path = tmp_path / "test.sqlite3"
     tokens = seed_demo(path, tmp_path / "credentials.json")
-    now = [1_800_000_000.0]
+    now = [time.time()]
     app = create_app(path, clock=lambda: now[0])
     with TestClient(app) as client:
         yield client, tokens, path, now
