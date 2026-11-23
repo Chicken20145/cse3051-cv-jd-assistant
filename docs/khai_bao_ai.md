@@ -1,0 +1,34 @@
+# Khai báo sử dụng AI
+
+Đây là bản khởi tạo cho hồ sơ đồ án CSE3051. Khi chuyển vào repository sản phẩm, cập nhật theo việc sử dụng thực tế và mẫu giảng viên. Chưa có hoạt động lập trình, chạy test hoặc kết quả đánh giá sản phẩm nào được xác nhận từ bản kế hoạch này.
+
+## Nhật ký sử dụng
+
+| Thời điểm | Người sử dụng | Công cụ | Mục đích và phạm vi | Tệp/đầu ra | Cách xác minh và người xác minh | Trạng thái |
+|---|---|---|---|---|---|---|
+| 22/11/2026 | Người trao đổi với Codex, nhóm điền tên thật khi duyệt | Codex | Phân tích yêu cầu cung cấp qua ảnh và lập kế hoạch 3 tuần cho 3 thành viên | tasks/plan.md và tasks/todo.md trong bộ kế hoạch | Cả nhóm đối chiếu đề đầy đủ, bộ khung và thời gian thực tế; chưa xác nhận đã duyệt | Đề xuất cần nhóm rà soát |
+| 23/11/2026 | A yêu cầu soạn SRS cho C rà soát; chưa điền tên thật | Codex điều phối/tra nguồn và Antigravity `gemini-4-hydrogen-medium` soạn | SRS toàn hệ thống dựa trên rubric, kế hoạch và hướng dẫn SRS công khai; một vòng yêu cầu sửa, Codex hiệu đính cuối | docs/srs.md; inputs/project-brief.md; inputs/srs-research.md | Codex đọc toàn văn, kiểm tra độc lập 27 mã yêu cầu, 18 kịch bản dự kiến, tham chiếu/truy vết M1–M9, 8 nhóm bàn giao và tính toàn vẹn bản sao; không chạy test ứng dụng | Bản nháp 0.1 đã được Codex rà soát; C và nhóm chưa phê duyệt/chốt 10 quyết định mở |
+| 23/11/2026 | A yêu cầu xuất Word và giữ đầy đủ số mục | Codex dùng python-docx và Microsoft Word để xuất/kiểm tra bố cục | Chuyển định dạng từ SRS Markdown, giữ nội dung và hệ thống số mục 1., 2., 3., 12.1. | docs/SRS_CSE3051_v0.1.docx | Đối chiếu đủ nội dung đoạn văn và 9 bảng; giữ 27 yêu cầu, 18 kịch bản dự kiến, 10 quyết định mở và 19 tiêu đề có số; kiểm tra hình ảnh toàn bộ 8 trang | Hoàn tất xuất định dạng; trạng thái nội dung SRS vẫn là bản nháp 0.1 chờ nhóm duyệt |
+
+## Nội dung cần ghi thêm cho từng lần dùng
+
+- Ai dùng, thời điểm, công cụ/model và cấu hình liên quan nếu biết chắc; không đoán tên phiên bản.
+- Phạm vi: yêu cầu, thiết kế, code, test, dữ liệu, tài liệu hay nội dung trình bày.
+- Tệp và commit/PR chịu ảnh hưởng; mô tả phần được chấp nhận, sửa lại hoặc loại bỏ.
+- Người kiểm độc lập, lệnh/kịch bản kiểm, kết quả thực và đường dẫn bằng chứng.
+- Với dữ liệu mô phỏng do AI gợi ý: ghi seed/cách sinh, cách gán nhãn và giới hạn. Không trình bày nhãn AI chưa rà soát như nhãn vàng do người xác minh.
+- Với tài liệu/tuyên bố kỹ thuật: ghi nguồn được kiểm tra; với trích dẫn trong sản phẩm, kiểm đúng đoạn nguồn.
+
+## Trách nhiệm của các thành viên
+
+Mỗi người chịu trách nhiệm về phần mình nộp, phải giải thích được mã/luồng/kết quả liên quan và các phần chung của sản phẩm. AI không thay thế việc đọc mã, chạy test, đánh giá dữ liệu hoặc duyệt PR. Không ghi kết quả giả, không hồi tố lịch sử test trước mã và không khai báo một model/API đã chạy khi chỉ dùng mock.
+
+Không đưa API key, mật khẩu, CV thật hoặc dữ liệu không được phép vào công cụ AI. Bảng này không chứa prompt có secret hay dữ liệu cá nhân.
+
+## Bảng xác nhận cuối kỳ
+
+| Thành viên | Phần đã kiểm và có thể giải thích | Bằng chứng | Ngày xác nhận |
+|---|---|---|---|
+| A | Chưa xác nhận | Chưa có | Chưa có |
+| B | Chưa xác nhận | Chưa có | Chưa có |
+| C | Chưa xác nhận | Chưa có | Chưa có |
