@@ -1,0 +1,38 @@
+{
+  "seed": 3051,
+  "synthetic": true,
+  "documents": [
+    {
+      "id": 1,
+      "owner_id": 1,
+      "kind": "cv",
+      "title": "CV tổng hợp A",
+      "text": "Python SQLite FastAPI. Dự án tổng hợp số 941",
+      "version": 1
+    },
+    {
+      "id": 2,
+      "owner_id": 2,
+      "kind": "cv",
+      "title": "CV tổng hợp B",
+      "text": "Java SQL. Hồ sơ kiểm thử quyền sở hữu.",
+      "version": 1
+    },
+    {
+      "id": 3,
+      "owner_id": 3,
+      "kind": "jd",
+      "title": "JD Python tổng hợp",
+      "text": "Yêu cầu Python SQLite FastAPI. §1. Thực tập 8 tuần.",
+      "version": 1
+    },
+    {
+      "id": 4,
+      "owner_id": 3,
+      "kind": "jd",
+      "title": "JD Java tổng hợp",
+      "text": "Yêu cầu Java SQL. §1. Thực tập 10 tuần.",
+      "version": 1
+    }
+  ]
+}
