@@ -26,4 +26,6 @@ Trình duyệt thật tại127.0.0.1:8000 với DB kiểm thử riêng: đăng n
 
 ## GitHub và giới hạn bàn giao
 
-Repo riêng tư: https://github.com/Chicken20145/cse3051-cv-jd-assistant. Trạng thái CI và branch protection sẽ được cập nhật sau khi đẩy baseline và kiểm trực tiếp trên GitHub. Chưa mời GV/B/C vì chưa có username chính xác; chưa có đóng góp thực tế từ B/C, dữ liệu vàng, đánh giá M7/M9, chính sách lưu/xóa chốt,4biên bản/3nhật ký, video/slide hoặc tagv1.0. Starter ZIP và trang đề tài chi tiết chưa có.
+Repo riêng tư: https://github.com/Chicken20145/cse3051-cv-jd-assistant. Đã đọc lại cấu hình máy chủ: main bắt buộc status `tests`, nhánh phải cập nhật,1reviewer, hủy review cũ, áp dụng cả admin, cấm force-push/xóa và yêu cầu giải quyết thảo luận. Chưa mời GV/B/C vì chưa có username chính xác; chưa có đóng góp thực tế từ B/C, dữ liệu vàng, đánh giá M7/M9, chính sách lưu/xóa chốt,4biên bản/3nhật ký, video/slide hoặc tagv1.0. Starter ZIP và trang đề tài chi tiết chưa có.
+
+CI baseline bị GitHub từ chối trước khi tạo job vì YAML command có `: ` trong `--only-binary=:all:`. Actionlint1.7.12 tái hiện chính xác tại dòng25. PR sửa chỉ quote command, giữ toàn bộ test/gates; không bỏ kiểm tra để xanh và không bypass bảo vệ main. PR cần một thành viên khác duyệt và merge theo quy trình, Codex không tự merge.
