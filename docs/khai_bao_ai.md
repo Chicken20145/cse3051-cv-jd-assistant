@@ -35,3 +35,7 @@ Không đưa API key, mật khẩu, CV thật hoặc dữ liệu không được
 
 ## Repo và API phần A — 23/11/2026
 A yêu cầu tạo repo/API theo rubric; sau đó yêu cầu lời giao diện tự nhiên như website thông thường. Codex thiết kế và viết phần API bảo mật, SQLite, seed, UI, launcher, CI và kiểm thử; dùng skill api-and-interface-design, security-and-hardening, frontend-ui-engineering và ai-text-humanizer. Native Codex reviewer rà rubric và cổng quyền, phát hiện lỗi snapshot phiên bản; Codex tái hiện RED rồi sửa. Antigravity gemini-4-hydrogen-medium soạn sáu tài liệu nháp bằng bounded workflow trong worktree riêng (conversation cb7900dd-1a1b-4f09-92db-88413d571afe), không sửa code; Codex đọc lại toàn bộ, sửa ROI và cập nhật trạng thái. Bộ cuối60 ca qua tại máy A; test-first gốc186bd43. Không dùng khóa cloud/model thật; chưa thay thế phần B/C. Không có commit hoặc hồ sơ đóng góp giả cho B/C.
+
+## Ghép dữ liệu mẫu gợi ý CK08 — 26/11/2026
+
+A yêu cầu nối ba kết quả mẫu của B vào web. Codex điều phối, Antigravity (`gemini-4-neon-medium`, cuộc trò chuyện `8869e540-0f66-4867-8f08-076bbb8e22e3`) viết route, giao diện, test và đặc tả trong worktree riêng. Codex đối chiếu từng trường với JSON của B, xác nhận 9 test thất bại trước khi ghép mã ở `d2bc7de`, rồi chạy lại toàn bộ 69 test và thử các trạng thái trên Chrome. Lát này dùng dữ liệu mẫu, chưa gọi Ollama từ web hoặc đo ngưỡng trên bộ nghiệm thu.

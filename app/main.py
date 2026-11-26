@@ -99,6 +99,18 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
     def me(user: User):
         return user
 
+    recommendation_samples = json.loads(
+        (Path(__file__).parent / "recommendation_samples.json").read_text(encoding="utf-8")
+    )
+
+    @api.get("/api/v1/demo/recommendations/{scenario}", tags=["Demo"])
+    def demo_recommendations(
+        scenario: Literal["grounded", "no-match", "insufficient-evidence"],
+        user: User,
+    ):
+        """Chỉ đọc kết quả gợi ý mẫu tổng hợp; chưa gọi mô hình."""
+        return recommendation_samples[scenario]
+
     def insert_document(body, user):
         require_role(user, "student" if body.kind == "cv" else "reviewer")
         text = body.text.replace("\r\n", "\n").replace("\r", "\n")

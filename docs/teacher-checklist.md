@@ -2,6 +2,15 @@
 
 > **Cập nhật `23/11/2026`:** Phần A đã có API/UI/SQLite/cổng ghi, 60 ca test qua tại máy, seed và 4 kiểm tra dữ liệu, tài liệu và cấu hình CI. Test-first gốc tại `186bd43`. CI/branch protection kiểm trực tiếp và ghi ở `docs/evaluation.md`. Chưa tích hợp AI, chưa mời GV và chưa nghiệm thu toàn bộ rubric.
 
+## Theo dõi ghép gợi ý CK08 — 26/11/2026
+
+- [x] **B:** Bàn giao 3 kết quả mẫu: có tin kèm lý do, không có tin đạt ngưỡng, có tin nhưng thiếu căn cứ giải thích.
+- [x] **A:** Nối 3 kết quả mẫu vào API có đăng nhập và mục **Gợi ý việc làm** trên web. Điểm, hạng và trạng thái giữ nguyên theo JSON của B. Xem [hợp đồng API](api.md) và [ba JSON](../app/recommendation_samples.json).
+- [x] **A:** Kiểm tra độc lập 69 test qua tại máy. Thử trên Chrome cả 3 ca, lỗi tải gợi ý, đổi lựa chọn khi đang tải và xóa kết quả khi đăng xuất. Test của lát này được ghi trước mã triển khai tại `d2bc7de`.
+- [ ] **A + B:** Chốt cách xử lý `requirements` trống và chạy thử từ web qua API đến Ollama với dữ liệu chuẩn hóa.
+- [ ] **B + C:** Chọn và khóa ngưỡng gợi ý trên tập dev, sau đó chấm Top 5 trên 30 hồ sơ giữ riêng và đo công bằng theo SRS.
+- [ ] **B + C:** Chạy TC-26 trên bộ câu hỏi RAG giữ riêng. Kết quả pilot của B dùng cho kiểm tra kỹ thuật.
+
 ## 1. Khoảng trống đầu vào chưa có tại snapshot
 - Nội dung **starter ZIP** của giảng viên: chưa cung cấp trong repo.
 - **Trang đề tài chi tiết** và yêu cầu trọng tâm bổ sung: chưa đối chiếu (`OD-08` trong `docs/srs.md`).

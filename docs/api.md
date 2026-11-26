@@ -33,8 +33,11 @@ Phân công A/B/C là vai trò phát triển, không phải các vai trò API. C
 | POST `/answers` | `question` (1..2.000 ký tự) | 200 khi adapter hợp lệ; mặc định 503 |
 | GET `/audit-events` | admin, phân trang | 200: tác nhân, route/tool, HTTP status và thời gian |
 | GET `/metrics` | admin | 200: `cv_count,jd_count,application_count,unit=records` |
+| GET `/demo/recommendations/{scenario}` | Bearer, `scenario` thuộc `grounded\|no-match\|insufficient-evidence` | 200: kết quả gợi ý mẫu tổng hợp (chỉ đọc, chưa gọi mô hình) |
 
 `kind` thuộc `cv,jd,source`. Văn bản 1..20.000 ký tự, title 1..200 sau trim; CRLF chuẩn hóa thành LF. PDF tối đa 2 MiB, 30 trang, không mã hóa; sai loại 415, rỗng/hỏng/scan 422, quá dung lượng 413. Không lưu tệp gốc hoặc dùng tên tệp làm đường dẫn. Mã HTTP chung: 401 thiếu/sai/hết hạn khóa; 403 sai quyền; 404 không tồn tại; 409 xác nhận/trùng; 422 input sai; 502 output AI sai; 503 AI chưa sẵn sàng/cloud bị tắt.
+
+Endpoint `/demo/recommendations/{scenario}` chỉ đọc 3 ca mẫu tĩnh (`grounded`, `no-match`, `insufficient-evidence`), không nhận đường dẫn tệp hay URL ngoài và không đưa dữ liệu mẫu vào các endpoint thật. Ca hợp lệ thiếu khóa trả `401`; ca ngoài danh sách (ví dụ `unknown`) trả `422 VALIDATION_ERROR`. Ca `insufficient-evidence` giữ nguyên hạng/điểm và `reason: null`, `evidence: null`.
 
 ```json
 {"error":{"code":"CONFIRMATION_REQUIRED","message":"Hãy xem và xác nhận đúng cặp CV–JD trước khi ghi."}}

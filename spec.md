@@ -28,5 +28,7 @@ Quyết định triển khai A: văn bản 1–20.000 ký tự; PDF tối đa 2 
 | Audit sau từ chối | Admin xem log | Có trạng thái; không khóa/nội dung CV | audit_excludes |
 | Origin ngoài danh sách | CORS preflight | Không cấp origin | cors_denies |
 | Role sai/FK sai | Ghi DB | CHECK/FK chặn | database_rejects |
+| Gợi ý mẫu 3 ca | GET demo/recommendations/{scenario} | 200; giữ nguyên score/hạng/null/trạng thái | demo_recommendation_* |
+| Gợi ý mẫu thiếu khóa / sai ca | GET demo/recommendations/{scenario} | 401 khi thiếu khóa; 422 VALIDATION_ERROR khi sai ca | demo_recommendation_requires_auth, rejects_invalid |
 
 Kiểm thử API thật qua TestClient và SQLite tệp riêng từng ca. Thử nghiệm đồng thời dùng 10 luồng và cùng cơ sở dữ liệu. Ca injection chỉ chứng minh API không tự thực thi văn bản khi chưa có AI; B/C phải bổ sung thử nghiệm model/tool/RAG thực tế.
