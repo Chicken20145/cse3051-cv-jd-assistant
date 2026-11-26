@@ -38,4 +38,4 @@ A yêu cầu tạo repo/API theo rubric; sau đó yêu cầu lời giao diện t
 
 ## Ghép dữ liệu mẫu gợi ý CK08 — 26/11/2026
 
-A yêu cầu nối ba kết quả mẫu của B vào web. Codex điều phối, Antigravity (`gemini-4-neon-medium`, cuộc trò chuyện `8869e540-0f66-4867-8f08-076bbb8e22e3`) viết route, giao diện, test và đặc tả trong worktree riêng. Codex đối chiếu từng trường với JSON của B, xác nhận 9 test thất bại trước khi ghép mã ở `d2bc7de`, rồi chạy lại toàn bộ 69 test và thử các trạng thái trên Chrome. Lát này dùng dữ liệu mẫu, chưa gọi Ollama từ web hoặc đo ngưỡng trên bộ nghiệm thu.
+A nối API và web cho 3 ca gợi ý mẫu của B, có AI hỗ trợ.
