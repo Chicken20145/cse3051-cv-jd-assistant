@@ -80,6 +80,27 @@ def test_invalid_recommendation_output_does_not_return_a_rank(env):
         assert app.post(REC, headers=auth(tokens), json=PROFILE).status_code == 502
 
 
+@pytest.mark.parametrize("education", [
+    {"status": "student", "year": 4, "is_final_year": None},
+    {"status": "student", "year": None, "is_final_year": True},
+    {"status": "recent_graduate", "year": None, "is_final_year": None},
+])
+def test_recommendation_preserves_nested_nulls(env, education):
+    from app.main import create_app
+    from ck08.recommend import validate_profile_metadata
+
+    _, tokens, path, now = env
+
+    def recommend(profile, *_args, **_kwargs):
+        validate_profile_metadata(profile)
+        assert profile["education"] == education
+        return {"status": "no_match", "results": [], "embedding_model": None, "explanation_model": None}
+
+    with TestClient(create_app(path, clock=lambda: now[0], recommender=recommend)) as app:
+        response = app.post(REC, headers=auth(tokens), json={**PROFILE, "education": education})
+        assert response.status_code == 200
+
+
 @pytest.mark.parametrize(("score", "version_offset", "expected"), [
     (.49, 0, "pending_approval"), (.5, 0, "held_for_review"),
     (float("nan"), 0, "pending_screening"), (.4, 1, "pending_screening"),
