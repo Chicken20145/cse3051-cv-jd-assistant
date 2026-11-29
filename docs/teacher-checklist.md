@@ -7,7 +7,10 @@
 - [x] **B:** Bàn giao 3 kết quả mẫu: có tin kèm lý do, không có tin đạt ngưỡng, có tin nhưng thiếu căn cứ giải thích.
 - [x] **A:** Nối 3 kết quả mẫu vào API có đăng nhập và mục **Gợi ý việc làm** trên web. Điểm, hạng và trạng thái giữ nguyên theo JSON của B. Xem [hợp đồng API](api.md) và [ba JSON](../app/recommendation_samples.json).
 - [x] **A:** Kiểm tra độc lập 69 test qua tại máy. Thử trên Chrome cả 3 ca, lỗi tải gợi ý, đổi lựa chọn khi đang tải và xóa kết quả khi đăng xuất. Test của lát này được ghi trước mã triển khai tại `d2bc7de`.
-- [ ] **A + B:** Chốt cách xử lý `requirements` trống và chạy thử từ web qua API đến Ollama với dữ liệu chuẩn hóa.
+- [x] **A + B:** Đã chốt cấu trúc JSON cho một phiên bản tin tuyển dụng, gồm lương, phụ cấp và kinh nghiệm.
+- [x] **A:** Nối gợi ý thật qua API và web. Chrome chạy qua BGE-M3 với tin mẫu, bộ test local 77 ca. Tin thiếu yêu cầu không được nộp vào danh mục.
+- [x] **A:** Nộp JD theo phiên bản. Test ngưỡng, phản hồi sai phiên bản và luồng chờ sàng lọc.
+- [ ] **A + B:** Thử giải thích bằng Qwen 9B, chốt trường đầu vào M9 và nối bộ chấm JD tiếng Việt.
 - [ ] **B + C:** Chọn và khóa ngưỡng gợi ý trên tập dev, sau đó chấm Top 5 trên 30 hồ sơ giữ riêng và đo công bằng theo SRS.
 - [ ] **B + C:** Chạy TC-26 trên bộ câu hỏi RAG giữ riêng. Kết quả pilot của B dùng cho kiểm tra kỹ thuật.
 

@@ -2,7 +2,7 @@
 
 Repo nhóm 3 người, dự án 3 tuần. **A**: web/FastAPI/SQLite/quyền/CI (16 GB RAM hệ thống). **B**: Ollama/AI/RAG/M9 (24 GB RAM). **C**: SRS, dữ liệu vàng, đánh giá, quản trị và hồ sơ nhóm.
 
-Phần A đã có API và giao diện demo: nhập văn bản/PDF có chữ, đọc CV đúng chủ, JD dùng chung, công cụ đọc, ứng tuyển mô phỏng có xác nhận dùng một lần, nhật ký và thống kê. **AI chưa được B tích hợp**: đánh giá/hỏi đáp trả `503 AI_UNAVAILABLE`, không trả điểm hoặc câu trả lời giả.
+Phần A đã có API và giao diện demo: nhập văn bản/PDF có chữ, đọc CV đúng chủ, JD dùng chung, công cụ đọc, ứng tuyển mô phỏng có xác nhận dùng một lần, nhật ký và thống kê. Mục **Gợi ý việc làm** nối Ollama cục bộ qua BGE-M3 và Qwen3.5 9B. Luồng chấm cặp CV–JD và hỏi đáp vẫn cần adapter riêng của B.
 
 ## Chạy trên máy sạch bằng 5 lệnh
 
@@ -19,6 +19,8 @@ python -m venv .venv
 Linux/macOS: hai lệnh cuối lần lượt dùng `.venv/bin/python -m pip install --only-binary=:all: -r requirements.lock` và `.venv/bin/python -m app.run`.
 
 Mở **http://127.0.0.1:8000/**; Swagger ở **http://127.0.0.1:8000/docs**. Lần đầu, launcher sinh 2 CV + 2 JD tổng hợp và 4 khóa ngẫu nhiên tại `var/demo-credentials.json`. Mở tệp này **trên máy của bạn**, dùng khóa `student_a` để thử luồng CV/ứng tuyển, `reviewer` để nhập JD/nguồn, `admin` để xem audit/thống kê. Không đưa tệp credentials vào Git, ảnh nộp bài hay hội thoại. Chạy lại giữ nguyên dữ liệu và khóa; khóa demo hết hạn sau 7 ngày.
+
+Gợi ý cần Ollama ở `127.0.0.1:11434` với `bge-m3:latest` và `qwen3.5:9b`. Khi chỉ có BGE-M3, tin vẫn được xếp hạng và trang báo nếu lý do tạm thời chưa có. Ba tình huống mẫu có thể thử khi máy chưa có Ollama. Chỉ nhập hồ sơ mô phỏng vào bản demo.
 
 ## Kiểm tra
 

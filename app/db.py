@@ -44,6 +44,25 @@ CREATE TABLE IF NOT EXISTS evaluations(
  result_json TEXT NOT NULL,
  created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS job_versions(
+ job_id TEXT NOT NULL CHECK(length(job_id) BETWEEN 1 AND 80),
+ version INTEGER NOT NULL CHECK(version>0),
+ owner_id INTEGER NOT NULL REFERENCES users(id),
+ expires_at REAL NOT NULL CHECK(expires_at>0),
+ state TEXT NOT NULL CHECK(state IN ('pending_screening','held_for_review','pending_approval','approved','rejected')),
+ data_json TEXT NOT NULL CHECK(json_valid(data_json)),
+ screening_json TEXT CHECK(screening_json IS NULL OR json_valid(screening_json)),
+ CHECK(state NOT IN ('held_for_review','pending_approval') OR screening_json IS NOT NULL),
+ PRIMARY KEY(job_id,version)
+);
+CREATE TABLE IF NOT EXISTS recommendation_runs(
+ id INTEGER PRIMARY KEY,
+ owner_id INTEGER NOT NULL REFERENCES users(id),
+ created_at REAL NOT NULL,
+ profile_json TEXT NOT NULL CHECK(json_valid(profile_json)),
+ catalog_json TEXT NOT NULL CHECK(json_valid(catalog_json)),
+ result_json TEXT NOT NULL CHECK(json_valid(result_json))
+);
 CREATE TABLE IF NOT EXISTS audit_events(
  id INTEGER PRIMARY KEY,
  user_id INTEGER REFERENCES users(id),

@@ -31,4 +31,14 @@ Quyết định triển khai A: văn bản 1–20.000 ký tự; PDF tối đa 2 
 | Gợi ý mẫu 3 ca | GET demo/recommendations/{scenario} | 200; giữ nguyên score/hạng/null/trạng thái | demo_recommendation_* |
 | Gợi ý mẫu thiếu khóa / sai ca | GET demo/recommendations/{scenario} | 401 khi thiếu khóa; 422 VALIDATION_ERROR khi sai ca | demo_recommendation_requires_auth, rejects_invalid |
 
+## Luồng CK08 nối gợi ý và sàng lọc phiên bản tin
+
+| Ví dụ/biên | Hành động | Kỳ vọng |
+|---|---|---|
+| Hồ sơ chỉ có ngành học, hoặc có trường giới tính | Gọi gợi ý | Thiếu nhóm kỹ năng/kinh nghiệm trả `profile_incomplete`. Trường ngoài schema hoặc thông tin cá nhân có nhãn trả 422. |
+| Tin v1 còn hạn và đã công khai, v2 chờ sàng lọc | Gọi gợi ý | Chỉ dùng v1, lưu phiên bản danh mục và kết quả theo chủ lượt. |
+| Chấm xong nhưng thiếu trích dẫn giải thích | Mở kết quả gợi ý | Giữ điểm, hạng và tin. Hiện “Chưa đủ căn cứ để giải thích”. |
+| M9 trả điểm đúng ngưỡng, dưới ngưỡng, sai phiên bản hoặc lỗi | Nộp phiên bản tin | Giữ rà soát, chờ duyệt hoặc vẫn chờ sàng lọc tương ứng. Bản mới vẫn chờ chuyên viên xử lý. |
+| Lương tối thiểu cao hơn tối đa, hay lương/phụ cấp không nêu | Nộp phiên bản tin | Khoảng đảo trả 422. `not_stated` hợp lệ. |
+
 Kiểm thử API thật qua TestClient và SQLite tệp riêng từng ca. Thử nghiệm đồng thời dùng 10 luồng và cùng cơ sở dữ liệu. Ca injection chỉ chứng minh API không tự thực thi văn bản khi chưa có AI; B/C phải bổ sung thử nghiệm model/tool/RAG thực tế.

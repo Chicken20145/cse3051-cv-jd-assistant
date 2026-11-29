@@ -39,3 +39,7 @@ A yêu cầu tạo repo/API theo rubric; sau đó yêu cầu lời giao diện t
 ## Ghép dữ liệu mẫu gợi ý CK08 — 26/11/2026
 
 A nối API và web cho 3 ca gợi ý mẫu của B, có AI hỗ trợ.
+
+## Nối gợi ý việc làm và phiên bản JD — 29/11/2026
+
+A yêu cầu nối API và web. Antigravity Gemini 4 Neon Medium làm form gợi ý và test giao diện trong worktree riêng. Codex làm hợp đồng API, kiểm quyền, lưu lượt gợi ý, trạng thái JD và đối chiếu dữ liệu C. Hai commit test-first là `c3c19b1` và `5acecab`. Codex kiểm diff, chạy bộ test và thử Chrome qua BGE-M3 cục bộ. Máy chưa có Qwen3.5 9B, đã kiểm cách giữ hạng khi lý do tạm thiếu. Kết quả M9 trong test dùng bộ chấm giả lập để kiểm trạng thái.

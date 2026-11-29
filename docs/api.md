@@ -43,6 +43,18 @@ Endpoint `/demo/recommendations/{scenario}` chỉ đọc 3 ca mẫu tĩnh (`grou
 {"error":{"code":"CONFIRMATION_REQUIRED","message":"Hãy xem và xác nhận đúng cặp CV–JD trước khi ghi."}}
 ```
 
+## Gợi ý việc làm và phiên bản tin CK08
+
+| Method / đường dẫn | Đầu vào | Kết quả |
+|---|---|---|
+| POST `/recommendations` | Sinh viên. `skills`, `experience`, `major`, `interest`; tối đa 600 ký tự và 2.000 byte UTF-8 mỗi trường. Có thể kèm `education`, `work_experience` theo schema trong `/docs`. | 200 kèm trạng thái, tối đa 5 tin và mã lượt nếu đã lưu. |
+| GET `/recommendations/{id}` | Sinh viên, mã lượt của mình. | 200 trả kết quả lưu lúc chạy. Mã không thuộc người gọi trả 404. |
+| POST `/job-versions/{job_id}` | Reviewer của bản demo. Nội dung JD, giờ hết hạn ISO 8601 có múi giờ, `salary`, `allowance`, `experience`, `fee`. | 201 tạo một phiên bản. Mã phiên bản và trạng thái do máy chủ sinh. |
+
+Ví dụ hồ sơ đủ đầu vào là `{"skills":"Python, SQL","major":"Công nghệ thông tin"}`. Backend lấy tin đã duyệt và còn hạn từ SQLite. Các cờ duyệt/công khai, danh mục và ngưỡng do server xác định. BGE-M3 xếp hạng, Qwen3.5 9B cung cấp trích dẫn. Ngưỡng thử là 0,70. Hồ sơ thiếu nhóm trường trả `profile_incomplete`; không có tin trả `no_eligible_jobs` hoặc `no_match`; dịch vụ nhúng lỗi trả `embedding_unavailable`. Khi chỉ phần giải thích lỗi hoặc thiếu căn cứ, kết quả vẫn giữ điểm và hạng. Hai trường học tập và thời lượng được lưu cùng lượt chạy nhưng chưa tham gia xếp hạng.
+
+Phiên bản mới bắt đầu ở `pending_screening`. Khi đã cấu hình hàm M9 và ngưỡng, backend chỉ nhận kết quả hợp lệ cho đúng mã và phiên bản. Điểm từ ngưỡng trở lên chuyển `held_for_review`, thấp hơn chuyển `pending_approval`. Chưa cấu hình hoặc kết quả lỗi thì giữ `pending_screening`. Bản đã công khai còn hạn vẫn được gợi ý khi bản mới chờ xử lý. Luồng duyệt/chuyển công khai của CK08 cần quyền chuyên viên và phần nối tiếp của nhóm. Hai tin công khai lúc khởi tạo là dữ liệu mô phỏng.
+
 ## Luồng ghi bắt buộc
 
 1. Client chọn CV/JD rồi gửi `POST /confirmations` với `{"cv_id":1,"jd_id":3}`.

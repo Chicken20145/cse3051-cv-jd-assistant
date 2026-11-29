@@ -15,6 +15,8 @@ from pydantic import ValidationError
 from pypdf import PdfReader
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ck08_jobs import register_job_versions
+from app.ck08_recommendations import register_recommendations
 from app.db import connect, initialize
 from app.models import (
     AnswerInput, AnswerOut, ApplicationInput, ApplicationList, ApplicationOut,
@@ -28,7 +30,12 @@ from app.security import (
 )
 
 
-def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
+from ck08.recommend import recommend as recommend_local
+
+
+def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
+               recommender=recommend_local, recommendation_threshold=0.70,
+               screening=None, screening_threshold=None):
     initialize(database_path)
     api = FastAPI(title="CSE3051 — CV/JD API (phần A)", version="0.1.0",
                   description="Chỉ dữ liệu tổng hợp. Ghi ứng tuyển là mô phỏng và cần xác nhận.",
@@ -98,6 +105,9 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
     @api.get("/api/v1/me", response_model=UserOut, tags=["Identity"])
     def me(user: User):
         return user
+
+    register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold)
+    register_job_versions(api, database_path, User, clock, screening, screening_threshold)
 
     recommendation_samples = json.loads(
         (Path(__file__).parent / "recommendation_samples.json").read_text(encoding="utf-8")
