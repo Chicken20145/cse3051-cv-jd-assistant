@@ -80,3 +80,30 @@ def test_home_page_exposes_recommendation_demo_section(env):
     assert "Tình huống mẫu" in html
     assert "rec-result" in html
     assert "innerHTML" not in html
+
+
+def test_home_page_exposes_live_recommendation_form_and_states(env):
+    c, _, _, _ = env
+    html = c.get("/").text
+    assert 'id="live-rec-form"' in html
+    assert 'id="load-live-rec"' in html
+    assert 'id="rec-scenario"' in html
+    assert 'id="load-rec"' in html
+    for field in ("skills", "experience", "major", "interest"):
+        assert f'for="{field}"' in html
+        assert f'id="{field}"' in html
+        assert f'name="{field}"' in html
+        assert 'maxlength="600"' in html
+    assert 'post("/recommendations"' in html or "post('/recommendations'" in html
+    assert "profile_incomplete" in html
+    assert "skills_or_experience" in html
+    assert "major_or_interest" in html
+    assert "no_eligible_jobs" in html
+    assert "Chưa có vị trí phù hợp" in html
+    assert "embedding_unavailable" in html
+    assert "thử lại" in html
+    assert "Đang tìm gợi ý" in html
+    assert "clearRec()" in html
+    assert 'addEventListener("input",clearRec)' in html or "addEventListener('input',clearRec)" in html
+    assert 'post("/documents"' in html
+    assert "innerHTML" not in html
