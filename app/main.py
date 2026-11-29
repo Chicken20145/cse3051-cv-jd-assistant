@@ -216,6 +216,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
             fail(503, "AI_UNAVAILABLE", "B chưa tích hợp AI hoặc dịch vụ không sẵn sàng; không tạo kết quả giả.")
         try:
             return getattr(api.state.ai, operation)(*args)
+        except HTTPException:
+            raise
         except (TimeoutError, ConnectionError, OSError):
             fail(503, "AI_UNAVAILABLE", "Dịch vụ AI không sẵn sàng hoặc quá thời gian chờ.")
         except Exception:

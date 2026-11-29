@@ -43,3 +43,7 @@ A nối API và web cho 3 ca gợi ý mẫu của B, có AI hỗ trợ.
 ## Nối gợi ý việc làm và phiên bản JD — 29/11/2026
 
 A yêu cầu nối API và web. Antigravity Gemini 4 Neon Medium làm form gợi ý và test giao diện trong worktree riêng. Codex làm hợp đồng API, kiểm quyền, lưu lượt gợi ý, trạng thái JD và đối chiếu dữ liệu C. Hai commit test-first là `c3c19b1` và `5acecab`. Codex kiểm diff, chạy bộ test và thử Chrome qua BGE-M3 cục bộ. Máy chưa có Qwen3.5 9B, đã kiểm cách giữ hạng khi lý do tạm thiếu. Kết quả M9 trong test dùng bộ chấm giả lập để kiểm trạng thái.
+
+## Thử ghép Ollama trên máy B — 29/11/2026
+
+Codex đối chiếu JSON hồ sơ, viết ca kiểm thử và nối bộ BGE-M3/Qwen3.5 9B của B vào launcher. Đã dùng kết quả gợi ý, chấm hồ sơ và hỏi đáp qua web cục bộ để kiểm tra đường truyền. Dữ liệu thử là hồ sơ và tin mô phỏng. Antigravity không truy cập được mã trong lượt rà chỉ đọc vì quyền chạy lệnh ở chế độ không tương tác. Kết quả này chưa xác nhận mô hình trên máy A hoặc nghiệm thu CK08.

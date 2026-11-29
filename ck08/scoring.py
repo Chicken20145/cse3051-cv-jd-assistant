@@ -29,6 +29,10 @@ def call_ollama(payload, url=CHAT_URL):
         return json.load(response)
 
 
+class PairTooLarge(ValueError):
+    """The CV and JD exceed the local model's bounded input."""
+
+
 def validate_input(cv_text, jd_text, criteria):
     for text in (cv_text, jd_text):
         if not isinstance(text, str) or not text.strip():
@@ -91,7 +95,7 @@ def score_pair(cv_text, jd_text, criteria):
     ids = validate_input(cv_text, jd_text, criteria)
     pair = json.dumps({"criteria": criteria, "cv_text": cv_text, "jd_text": jd_text}, ensure_ascii=False)
     if len(pair.encode("utf-8")) > 4000:
-        raise ValueError("Input exceeds the 4000-byte prototype limit")
+        raise PairTooLarge("Input exceeds the 4000-byte prototype limit")
     payload = {
         "model": MODEL, "stream": False, "think": False, "keep_alive": "2m",
         "options": {"num_ctx": 4096, "num_predict": 256, "temperature": 0, "seed": 42},
