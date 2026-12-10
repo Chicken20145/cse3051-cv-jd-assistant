@@ -73,16 +73,6 @@
               </div>
               <button class="btn primary" type="submit">Tạo tài khoản</button>
             </form>
-            <details class="secondary-box">
-              <summary class="muted">Đăng nhập bằng khóa phiên (tài khoản cũ)</summary>
-              <form id="home-token-form" class="stack" style="margin-top:8px">
-                <div class="field">
-                  <label for="home-token">Khóa truy cập</label>
-                  <input id="home-token" type="password" autocomplete="off" required>
-                </div>
-                <button class="btn secondary" type="submit">Đăng nhập bằng khóa</button>
-              </form>
-            </details>
           </div>
           <div id="authed-profile-box" hidden>
             <div class="panel-head">
@@ -121,8 +111,30 @@
               <button id="reload-jobs" class="btn secondary" type="button">Tải lại danh mục</button>
             </div>
             <div class="filter-bar">
-              <div class="field"><label for="job-search">Từ khóa</label><input id="job-search" type="search" placeholder="Tìm theo vị trí, doanh nghiệp, kỹ năng..."></div>
-              <div class="field"><label for="job-location">Địa điểm</label><select id="job-location"><option value="">Tất cả địa điểm</option></select></div>
+              <div class="field">
+                <label for="job-search">Từ khóa</label>
+                <input id="job-search" type="search" list="job-search-list" placeholder="Ví dụ: intern, backend, tên công ty...">
+                <datalist id="job-search-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="job-location">Địa điểm</label>
+                <input id="job-location" type="search" list="job-location-list" placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh, Đà Nẵng...">
+                <datalist id="job-location-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="job-salary">Mốc lương</label>
+                <input id="job-salary" type="search" list="job-salary-list" placeholder="Ví dụ: 5 triệu, 10 triệu, Thỏa thuận...">
+                <datalist id="job-salary-list">
+                  <option value="Thỏa thuận"></option>
+                  <option value="Từ 3 triệu"></option>
+                  <option value="Từ 5 triệu"></option>
+                  <option value="Từ 8 triệu"></option>
+                  <option value="Từ 10 triệu"></option>
+                  <option value="Từ 15 triệu"></option>
+                  <option value="Từ 20 triệu"></option>
+                  <option value="Dưới 5 triệu"></option>
+                </datalist>
+              </div>
             </div>
             <div id="catalog-list" class="card-list" aria-live="polite"></div>
             <div class="pagination">
@@ -334,32 +346,21 @@
         </div>
       </section>
 
-      <div id="apps-grid" class="portal-grid">
-        <div id="student-legacy-apply" class="panel">
-          <h2 id="apps-title">Đối chiếu &amp; ứng tuyển (tài liệu JD)</h2>
-          <p class="muted">Luồng này dùng danh sách tài liệu JD nội bộ, tách biệt với danh mục việc làm có mã tin ở trang Việc làm.</p>
-          <div class="two-col">
-            <div class="field"><label for="legacy-cv">CV đã chọn</label><select id="legacy-cv" aria-label="CV đối chiếu"></select></div>
-            <div class="field"><label for="jd">Tài liệu JD</label><select id="jd" aria-label="Công việc"></select></div>
-          </div>
-          <div class="actions">
-            <button id="evaluate" class="btn secondary" type="button">Kiểm tra hồ sơ</button>
-            <button id="prepare" class="btn primary" type="button">Ứng tuyển</button>
-          </div>
-          <div id="result" class="result-area" aria-live="polite"></div>
-        </div>
+      <div id="apps-grid" class="stack">
         <div class="panel">
           <div class="panel-head">
-            <h3>Lịch sử đơn ứng tuyển</h3>
+            <h2 id="apps-title">Lịch sử đơn ứng tuyển</h2>
             <button id="applications" class="btn secondary" type="button">Tải đơn ứng tuyển</button>
           </div>
           <div id="student-drafts-wrap" class="secondary-box" hidden>
             <h3>Bản nháp đơn ứng tuyển (chưa gửi)</h3>
             <div id="student-drafts-list" class="card-list" aria-live="polite"></div>
           </div>
-          <div id="apps-list" class="card-list" aria-live="polite"></div>
+          <div id="apps-list" class="card-list" aria-live="polite">
+            <p class="muted">Đăng nhập để xem lịch sử đơn ứng tuyển, bản nháp và khảo sát việc làm.</p>
+          </div>
           <div id="student-surveys-wrap" class="secondary-box" hidden>
-            <h3>Khảo sát tình hình việc làm (UR04)</h3>
+            <h3>Khảo sát tình hình việc làm</h3>
             <div id="student-surveys-list" class="card-list" aria-live="polite"></div>
           </div>
         </div>
@@ -409,16 +410,6 @@
         <button id="close-auth-reg" class="btn secondary" type="button">Đóng</button>
       </div>
     </form>
-    <details class="secondary-box">
-      <summary class="muted">Đăng nhập bằng khóa phiên (tài khoản cũ)</summary>
-      <form id="connect-form" class="stack" style="margin-top:8px">
-        <div class="field">
-          <label for="token">Khóa truy cập</label>
-          <input id="token" type="password" autocomplete="off" required>
-        </div>
-        <button class="btn secondary" type="submit">Đăng nhập bằng khóa</button>
-      </form>
-    </details>
   </dialog>
 
   <dialog id="change-password-dialog" aria-labelledby="chg-pw-title">

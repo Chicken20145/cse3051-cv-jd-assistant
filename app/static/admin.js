@@ -557,7 +557,7 @@
       const data = await bridge.api("/survey-rounds?limit=20", {}, undefined, sGen);
       if (!isCurrentAdmin(sGen)) return;
       host.replaceChildren();
-      host.append(bridge.el("h3", "Khảo sát tình hình việc làm (UR04)"));
+      host.append(bridge.el("h3", "Khảo sát tình hình việc làm"));
 
       const form = bridge.el("form", null, "inline-row");
       const mkField = (id, ph, val = "") => {
@@ -574,16 +574,23 @@
       form.append(fCode, fTitle, fCohort, fIds, createBtn);
       form.addEventListener("submit", (ev) => {
         ev.preventDefault();
+        const code = fCode.value.trim().replace(/\s*-\s*/g, "-").replace(/\s+/g, "-");
+        const title = fTitle.value.trim();
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(code)) {
+          bridge.setStatus("Mã đợt cần 2–64 ký tự chữ không dấu, số, dấu chấm/gạch ngang (vd: BEO-99-88).");
+          return;
+        }
+        if (!title) { bridge.setStatus("Vui lòng nhập tên đợt khảo sát."); return; }
         const ids = fIds.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
         bridge.withBusy(createBtn, async (sg) => {
           await bridge.postJson("/survey-rounds", {
-            code: fCode.value.trim(), title: fTitle.value.trim(), cohort: fCohort.value.trim() || "K2026",
+            code, title, cohort: fCohort.value.trim() || "K2026",
             snapshot_date: new Date().toISOString().slice(0, 10),
             deadline_at: Math.floor(Date.now() / 1000) + 14 * 86400,
             timezone: "Asia/Ho_Chi_Minh", student_ids: ids,
           }, undefined, sg);
           if (!isCurrentAdmin(sg)) return;
-          bridge.setStatus("Đã tạo đợt khảo sát mới.");
+          bridge.setStatus(`Đã tạo đợt khảo sát ${code}.`);
           await loadSurveys(sg);
         });
       });
@@ -607,15 +614,18 @@
 
         const repBox = bridge.el("div", null, "stack");
         const actions = bridge.el("div", null, "actions");
-        const viewBtn = bridge.el("button", "Xem báo cáo UR04", "btn secondary");
+        const viewBtn = bridge.el("button", "Xem báo cáo", "btn secondary");
         viewBtn.type = "button";
         viewBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
           const rep = await bridge.api(`/survey-rounds/${r.id}/report`, {}, undefined, sg);
           if (!isCurrentAdmin(sg)) return;
           repBox.replaceChildren();
           const grid = bridge.el("div", null, "kpi-grid");
+          const empSplit = typeof rep.employment_rate === "number"
+            ? `${rep.employment_rate.toFixed(2)}% / ${(100 - rep.employment_rate).toFixed(2)}%`
+            : rep.employment_rate_display;
           grid.append(
-            makeKpiCard("Tỷ lệ việc làm", rep.employment_rate_display, `Có việc: ${rep.employed_count} / Xác định: ${rep.valid_determined_count}`),
+            makeKpiCard("Tỷ lệ có / không có việc làm", empSplit, `Có việc: ${rep.employed_count} / Không có việc: ${rep.unemployed_count}`),
             makeKpiCard("Tỷ lệ phản hồi hợp lệ", rep.valid_response_rate_display, `Xác định: ${rep.valid_determined_count} / Đối tượng: ${rep.eligible_count}`),
             makeKpiCard("Chưa rõ / Chưa phản hồi", `${rep.unknown_count} / ${rep.non_responder_count}`, `Chỉ gửi muộn: ${rep.late_only_count}`),
           );
@@ -632,7 +642,7 @@
           const blob = await res.blob();
           const url = URL.createObjectURL(blob);
           const a = bridge.el("a");
-          a.href = url; a.download = `${r.code}-ur04.csv`; a.click();
+          a.href = url; a.download = `${r.code}-bao-cao.csv`; a.click();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
         });
         actions.append(csvBtn);

@@ -401,21 +401,104 @@ def extract_cities(raw: str | None) -> list[str]:
     return [tail] if tail else [text]
 
 
-def filter_jobs(jobs, q=None, location=None, job_type=None):
+_JOB_TYPE_ALIASES = {
+    "internship": "internship intern thực tập thuc tap",
+    "fulltime": "fulltime full-time toàn thời gian toan thoi gian",
+    "parttime": "parttime part-time bán thời gian ban thoi gian",
+}
+_WORK_MODE_ALIASES = {
+    "onsite": "onsite tại văn phòng tai van phong",
+    "hybrid": "hybrid linh hoạt linh hoat",
+    "remote": "remote từ xa tu xa",
+}
+
+
+def _parse_salary_number(raw: str, is_k: bool) -> float | None:
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", cleaned):
+        val = float(re.sub(r"[.,]", "", cleaned))
+    else:
+        try:
+            val = float(cleaned.replace(",", "."))
+        except ValueError:
+            return None
+    if val < 1000:
+        return val * (1_000 if is_k else 1_000_000)
+    return val
+
+
+def _match_salary(job: dict, salary_query: str) -> bool:
+    s = salary_query.strip().casefold()
+    if not s:
+        return True
+    pays = [job.get("salary") or {}, job.get("allowance") or {}]
+    if any(k in s for k in ("thỏa thuận", "thoa thuan", "negotiable")):
+        return any(p.get("status") == "negotiable" for p in pays)
+    if any(k in s for k in ("không nêu", "khong neu", "not_stated")):
+        return all(p.get("status") in (None, "not_stated") for p in pays)
+    is_k = bool(re.search(r"\b\d+\s*k\b|nghìn|nghin", s))
+    nums = [n for n in (_parse_salary_number(m, is_k) for m in re.findall(r"\d+(?:[.,]\d+)*", s)) if n is not None]
+    if not nums:
+        return True
+    is_under = any(k in s for k in ("dưới", "duoi", "<", "tối đa", "toi da"))
+    for p in pays:
+        if p.get("status") != "specified":
+            continue
+        lo = p.get("min_amount") if p.get("min_amount") is not None else p.get("max_amount")
+        hi = p.get("max_amount") if p.get("max_amount") is not None else p.get("min_amount")
+        if lo is None and hi is None:
+            continue
+        if len(nums) >= 2:
+            q_lo, q_hi = min(nums[0], nums[1]), max(nums[0], nums[1])
+            if hi >= q_lo and lo <= q_hi:
+                return True
+        elif is_under:
+            if lo <= nums[0]:
+                return True
+        else:
+            if hi >= nums[0]:
+                return True
+    return False
+
+
+def filter_jobs(jobs, q=None, location=None, job_type=None, salary=None):
     kw = (q or "").strip().casefold()
     loc = (location or "").strip()
+    loc_low = loc.casefold()
     loc_cities = {c.casefold() for c in extract_cities(loc)} if loc else set()
     jt = (job_type or "").strip().casefold()
+    sal = (salary or "").strip()
     out = []
     for j in jobs:
         if loc:
             j_loc = str(j.get("location") or "").strip()
-            if j_loc != loc and not (loc_cities & {c.casefold() for c in extract_cities(j_loc)}):
+            j_cities = {c.casefold() for c in extract_cities(j_loc)}
+            if (
+                loc_low not in j_loc.casefold()
+                and not any(loc_low in c for c in j_cities)
+                and not (loc_cities & j_cities)
+            ):
                 continue
         if jt and str(j.get("job_type", "")).casefold() != jt:
             continue
+        if sal and not _match_salary(j, sal):
+            continue
         if kw:
-            hay = f"{j.get('title', '')} {j.get('employer', '')} {j.get('requirements', '')} {j.get('description', '')}".casefold()
+            j_type = str(j.get("job_type") or "").casefold()
+            w_mode = str(j.get("work_mode") or "").casefold()
+            exp_st = str((j.get("experience") or {}).get("status") or "").casefold()
+            exp_alias = "fresher newbie không yêu cầu kinh nghiệm" if exp_st in ("not_required", "not_stated") else ""
+            hay = " ".join([
+                str(j.get("title") or ""),
+                str(j.get("employer") or ""),
+                str(j.get("requirements") or ""),
+                str(j.get("description") or ""),
+                _JOB_TYPE_ALIASES.get(j_type, j_type),
+                _WORK_MODE_ALIASES.get(w_mode, w_mode),
+                exp_alias,
+            ]).casefold()
             if kw not in hay:
                 continue
         out.append(j)
@@ -506,16 +589,18 @@ def register_cv_portal(api: FastAPI, path, User, clock):
 
     @api.get("/api/v1/public/jobs", response_model=JobCatalogList, tags=["Recruitment"])
     def list_public_jobs(limit: Limit = 20, offset: Offset = 0, q: str | None = None,
-                         location: str | None = None, job_type: str | None = None):
+                         location: str | None = None, job_type: str | None = None,
+                         salary: str | None = None):
         with connect(path) as db:
-            jobs = filter_jobs(current_jobs(db, clock()), q=q, location=location, job_type=job_type)
+            jobs = filter_jobs(current_jobs(db, clock()), q=q, location=location, job_type=job_type, salary=salary)
         return {"items": jobs[offset:offset + limit], "total": len(jobs), "limit": limit, "offset": offset}
 
     @api.get("/api/v1/jobs", response_model=JobCatalogList, tags=["Recruitment"])
     def list_active_jobs(user: User, limit: Limit = 20, offset: Offset = 0, q: str | None = None,
-                         location: str | None = None, job_type: str | None = None):
+                         location: str | None = None, job_type: str | None = None,
+                         salary: str | None = None):
         with connect(path) as db:
-            jobs = filter_jobs(current_jobs(db, clock()), q=q, location=location, job_type=job_type)
+            jobs = filter_jobs(current_jobs(db, clock()), q=q, location=location, job_type=job_type, salary=salary)
         return {"items": jobs[offset:offset + limit], "total": len(jobs), "limit": limit, "offset": offset}
 
     @api.post("/api/v1/jobs/{job_id}/confirmations", status_code=201, tags=["Applications"])

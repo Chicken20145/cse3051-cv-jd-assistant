@@ -409,3 +409,48 @@ def test_filter_jobs_matches_city_from_full_addresses():
     assert [j["job_id"] for j in filter_jobs(jobs, location="TP. Hồ Chí Minh")] == ["j1", "j2", "j4", "j6"]
     assert [j["job_id"] for j in filter_jobs(jobs, location="Hà Nội")] == ["j3", "j4", "j6"]
     assert [j["job_id"] for j in filter_jobs(jobs, location="Đà Nẵng")] == ["j5"]
+
+
+def test_filter_jobs_intern_aliases_partial_city_and_salary():
+    from app.cv_portal import filter_jobs
+
+    jobs = [
+        {
+            "job_id": "j1", "title": "Thực tập sinh Backend", "employer": "AlphaTech",
+            "location": "Đống Đa, Hà Nội", "job_type": "internship", "work_mode": "hybrid",
+            "salary": {"status": "specified", "min_amount": 3_000_000, "max_amount": 5_000_000},
+            "allowance": {"status": "not_stated"}, "experience": {"status": "not_required"},
+        },
+        {
+            "job_id": "j2", "title": "Kỹ sư AI", "employer": "BetaAI",
+            "location": "Quận 1, TP. Hồ Chí Minh", "job_type": "fulltime", "work_mode": "remote",
+            "salary": {"status": "specified", "min_amount": 12_000_000, "max_amount": 18_000_000},
+            "allowance": {"status": "not_stated"}, "experience": {"status": "required"},
+        },
+        {
+            "job_id": "j3", "title": "Thực tập sinh QA", "employer": "GammaQA",
+            "location": "278 Võ Nguyên Giáp, TP. Đà Nẵng", "job_type": "internship", "work_mode": "onsite",
+            "salary": {"status": "negotiable"}, "allowance": {"status": "not_stated"},
+            "experience": {"status": "not_stated"},
+        },
+    ]
+    assert [j["job_id"] for j in filter_jobs(jobs, q="intern")] == ["j1", "j3"]
+    assert [j["job_id"] for j in filter_jobs(jobs, q="fresher")] == ["j1", "j3"]
+    assert [j["job_id"] for j in filter_jobs(jobs, q="remote")] == ["j2"]
+    assert [j["job_id"] for j in filter_jobs(jobs, location="hà")] == ["j1"]
+    assert [j["job_id"] for j in filter_jobs(jobs, location="hcm")] == ["j2"]
+    assert [j["job_id"] for j in filter_jobs(jobs, salary="Từ 5 triệu")] == ["j1", "j2"]
+    assert [j["job_id"] for j in filter_jobs(jobs, salary="10 triệu")] == ["j2"]
+    assert [j["job_id"] for j in filter_jobs(jobs, salary="Dưới 5 triệu")] == ["j1"]
+    assert [j["job_id"] for j in filter_jobs(jobs, salary="Thỏa thuận")] == ["j3"]
+    assert [j["job_id"] for j in filter_jobs(jobs, salary="4 - 13 triệu")] == ["j1", "j2"]
+
+
+def test_salary_search_malformed_number_keeps_api_available(env):
+    client, _, _, _ = env
+    baseline = client.get("/api/v1/public/jobs")
+    assert baseline.status_code == 200 and baseline.json()["total"] > 0
+
+    result = client.get("/api/v1/public/jobs", params={"salary": "1.2.3"})
+    assert result.status_code == 200
+    assert result.json()["total"] == baseline.json()["total"]

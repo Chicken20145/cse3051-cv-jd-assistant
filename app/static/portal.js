@@ -77,8 +77,6 @@ function syncRoleVisibility() {
   if ($("home-rec-panel")) $("home-rec-panel").hidden = nonStudent;
   if ($("home-grid")) $("home-grid").classList.toggle("single-col", nonStudent);
   if ($("student-profile-section")) $("student-profile-section").hidden = nonStudent;
-  if ($("student-legacy-apply")) $("student-legacy-apply").hidden = nonStudent;
-  if ($("apps-grid")) $("apps-grid").classList.toggle("single-col", nonStudent);
   if ($("reviewer-panel")) $("reviewer-panel").hidden = role !== "reviewer";
   if ($("reviewer-source-box")) $("reviewer-source-box").hidden = Boolean(role === "reviewer" && user?.trusted_curator === false);
   if ($("admin-panel")) $("admin-panel").hidden = role !== "admin";
@@ -87,8 +85,11 @@ function syncRoleVisibility() {
     navHoSo.hidden = role === "admin";
     navHoSo.textContent = role === "reviewer" ? "Quản lý tin & ứng viên" : "Hồ sơ của tôi";
   }
+  const navHoiDap = document.querySelector('.main-nav a[data-view="hoi-dap"]');
+  if (navHoiDap) navHoiDap.hidden = nonStudent;
   const navApps = document.querySelector('.main-nav a[data-view="don-ung-tuyen"]');
   if (navApps) {
+    navApps.hidden = role === "reviewer";
     navApps.textContent = role === "admin" ? "Quản trị & duyệt tin" : "Đơn ứng tuyển";
   }
 }
@@ -323,9 +324,12 @@ function formatPay(pay) {
 function renderView() {
   const hash = (location.hash || "").slice(1);
   if (VIEWS.includes(hash)) activeView = hash;
-  if (user?.role === "admin" && activeView === "ho-so") {
+  if (user?.role === "admin" && (activeView === "ho-so" || activeView === "hoi-dap")) {
     activeView = "don-ung-tuyen";
     if (location.hash !== "#don-ung-tuyen") history.replaceState(null, "", "#don-ung-tuyen");
+  } else if (user?.role === "reviewer" && (activeView === "hoi-dap" || activeView === "don-ung-tuyen")) {
+    activeView = "ho-so";
+    if (location.hash !== "#ho-so") history.replaceState(null, "", "#ho-so");
   }
   document.querySelectorAll("[data-view-panel]").forEach((s) => { s.hidden = s.dataset.viewPanel !== activeView; });
   document.querySelectorAll(".main-nav a").forEach((a) => {
@@ -849,9 +853,13 @@ async function loadStudentSurveys(sGen = sessionGen) {
         el("p", `Khóa: ${r.cohort} · Mốc: ${r.snapshot_date} · Hạn: ${DATE_FMT.format(new Date(r.deadline_at * 1000))}`, "muted"));
       if (r.my_latest_response) {
         const lbl = { employed: "Có việc", unemployed: "Chưa có việc", unknown: "Chưa rõ" }[r.my_latest_response.employment_status] || r.my_latest_response.employment_status;
-        card.append(el("p", `Phản hồi gần nhất (#${r.my_latest_response.receipt_seq}): ${lbl}`, "muted"));
-      }
-      if (r.status === "open") {
+        const thanks = el("div", null, "actions");
+        thanks.append(
+          el("span", "Cảm ơn bạn đã tham gia khảo sát.", "badge ok"),
+          el("span", `Đã ghi nhận: ${lbl}`, "muted"),
+        );
+        card.append(thanks);
+      } else if (r.status === "open") {
         const row = el("div", null, "actions");
         const sel = el("select", null, "status-select");
         sel.setAttribute("aria-label", `Tình trạng việc làm cho đợt ${r.code}`);
@@ -861,9 +869,9 @@ async function loadStudentSurveys(sGen = sessionGen) {
         const sendBtn = el("button", "Gửi phản hồi khảo sát", "btn primary");
         sendBtn.type = "button";
         sendBtn.onclick = (ev) => withBusy(ev.currentTarget, async (sg) => {
-          const res = await postJson(`/survey-rounds/${r.id}/responses`, { employment_status: sel.value }, undefined, sg);
+          await postJson(`/survey-rounds/${r.id}/responses`, { employment_status: sel.value }, undefined, sg);
           if (sg === sessionGen) {
-            setStatus(`Đã ghi nhận phản hồi #${res.receipt_seq} cho đợt ${r.code}.`);
+            setStatus("Cảm ơn bạn đã tham gia khảo sát.");
             await loadStudentSurveys(sg);
           }
         });
@@ -910,13 +918,32 @@ function extractCities(raw) {
   return tail ? [tail] : [text];
 }
 
+const DEFAULT_SEARCH_SUGGESTIONS = [
+  "intern", "Thực tập", "Fresher", "Toàn thời gian", "Bán thời gian",
+  "Remote", "Hybrid", "Backend", "Frontend", "Fullstack", "Data", "AI", "IoT", "QA", "Marketing", "Tài chính",
+];
+const knownEmployers = new Set();
+
+function syncDatalist(listEl, values) {
+  if (!listEl) return;
+  listEl.replaceChildren();
+  for (const v of values) {
+    const o = document.createElement("option");
+    o.value = v;
+    listEl.append(o);
+  }
+}
+
 async function loadJobs(offset = 0, sGen = sessionGen) {
   const seq = ++jobSeq;
   try {
     const params = new URLSearchParams({ limit: String(jobsState.limit), offset: String(offset) });
-    const q = $("job-search").value.trim(), loc = $("job-location").value;
+    const q = $("job-search").value.trim();
+    const loc = $("job-location").value.trim();
+    const sal = $("job-salary")?.value.trim() || "";
     if (q) params.set("q", q);
     if (loc) params.set("location", loc);
+    if (sal) params.set("salary", sal);
     const endpoint = `${isAuthed() ? "/jobs" : "/public/jobs"}?${params.toString()}`;
     const data = isAuthed() ? await api(endpoint, {}, reqCtrl?.signal, sGen) : await publicGet(endpoint, reqCtrl?.signal, sGen);
     if (sGen !== sessionGen || seq !== jobSeq) return;
@@ -924,13 +951,14 @@ async function loadJobs(offset = 0, sGen = sessionGen) {
     cacheJobs(data.items);
     for (const j of data.items) {
       if (j.location) for (const city of extractCities(j.location)) knownLocations.add(city);
+      if (j.employer) knownEmployers.add(j.employer);
     }
     const locs = [...knownLocations].sort((a, b) => a.localeCompare(b, "vi"));
-    const prev = $("job-location").value;
-    $("job-location").replaceChildren(el("option", "Tất cả địa điểm"));
-    $("job-location").firstChild.value = "";
-    for (const l of locs) { const o = el("option", l); o.value = l; $("job-location").append(o); }
-    if (locs.includes(prev)) $("job-location").value = prev;
+    syncDatalist($("job-location-list"), locs);
+    syncDatalist($("job-search-list"), [
+      ...DEFAULT_SEARCH_SUGGESTIONS,
+      ...[...knownEmployers].sort((a, b) => a.localeCompare(b, "vi")),
+    ]);
     renderCatalog();
   } catch (err) {
     if (err.stale || err.name === "AbortError" || sGen !== sessionGen || seq !== jobSeq) return;
@@ -944,25 +972,22 @@ async function refreshDocuments(selectId, sGen = sessionGen, mySel = selGen) {
   if (sGen !== sessionGen || mySel !== selGen) return false;
   documents = data.items;
   const cvs = documents.filter((d) => d.kind === "cv");
-  const jds = documents.filter((d) => d.kind === "jd");
   if (selectId && cvs.some((c) => c.id === Number(selectId))) selectedCvId = Number(selectId);
   else if (!cvs.some((c) => c.id === Number(selectedCvId))) selectedCvId = cvs[0]?.id || null;
   fillSelect($("cv-picker"), cvs, selectedCvId);
   fillSelect($("cv"), cvs, selectedCvId);
-  fillSelect($("legacy-cv"), cvs, selectedCvId);
-  fillSelect($("jd"), jds);
   syncCvEditors();
   return true;
 }
 
 function selectCv(cvId, runAuto = true) {
   if (isEditorDirty() && !confirm("Bạn có thay đổi chưa lưu trong trình sửa CV. Tiếp tục chuyển CV?")) {
-    $("cv-picker").value = $("cv").value = $("legacy-cv").value = String(selectedCvId || "");
+    $("cv-picker").value = $("cv").value = String(selectedCvId || "");
     return;
   }
   const mySel = ++selGen;
   selectedCvId = Number(cvId) || null;
-  $("cv-picker").value = $("cv").value = $("legacy-cv").value = String(selectedCvId || "");
+  $("cv-picker").value = $("cv").value = String(selectedCvId || "");
   invalidateConfirm();
   syncCvEditors();
   if (selectedCvId && runAuto && user?.role === "student") {
@@ -988,7 +1013,7 @@ function resetAllSession() {
   setAuthError(""); setAuthError("", $("home-auth-error")); invalidateConfirm(); abortActive();
   for (const fid of [
     "upload-form", "edit-cv-form", "replace-pdf-form", "document-form", "question-form",
-    "job-version-form", "home-login-form", "home-register-form", "home-token-form",
+    "job-version-form", "home-login-form", "home-register-form",
     "modal-login-form", "modal-register-form", "change-password-form",
   ]) if ($(fid)) $(fid).reset();
   if (window.CK08Reviewer?.reset) window.CK08Reviewer.reset();
@@ -996,8 +1021,6 @@ function resetAllSession() {
   if (window.CK08Admin?.reset) window.CK08Admin.reset();
   else if ($("admin-jobs-list")) $("admin-jobs-list").replaceChildren();
   clearProfile(); clearRec();
-  if ($("token")) $("token").value = "";
-  if ($("home-token")) $("home-token").value = "";
   $("identity").textContent = "Chưa đăng nhập";
   $("open-auth").hidden = false; $("logout").hidden = true;
   if ($("student-drafts-wrap")) $("student-drafts-wrap").hidden = true;
@@ -1006,9 +1029,11 @@ function resetAllSession() {
   syncRoleVisibility();
   $("chart-wrap").hidden = true;
   $("pending-file-note").hidden = true;
-  fillSelect($("cv-picker"), []); fillSelect($("cv"), []); fillSelect($("legacy-cv"), []); fillSelect($("jd"), []);
+  fillSelect($("cv-picker"), []); fillSelect($("cv"), []);
   $("rec-result").replaceChildren(el("p", "Đăng nhập và chọn CV để xem việc làm phù hợp.", "muted"));
-  $("qa-result").replaceChildren(); $("result").replaceChildren(); $("apps-list").replaceChildren(); $("admin-result").replaceChildren();
+  $("qa-result").replaceChildren();
+  $("apps-list").replaceChildren(el("p", "Đăng nhập để xem lịch sử đơn ứng tuyển, bản nháp và khảo sát việc làm.", "muted"));
+  $("admin-result").replaceChildren();
   syncCvEditors();
 }
 
@@ -1066,8 +1091,6 @@ if ($("open-change-password")) $("open-change-password").onclick = () => {
 };
 if ($("close-change-password")) $("close-change-password").onclick = () => $("change-password-dialog")?.close();
 
-$("token").addEventListener("input", () => setAuthError(""));
-if ($("home-token")) $("home-token").addEventListener("input", () => setAuthError("", $("home-auth-error")));
 $("logout").onclick = async () => {
   if (authMode === "cookie") {
     try { await postJson("/auth/logout", {}); } catch { /* ignore */ }
@@ -1079,8 +1102,6 @@ $("logout").onclick = async () => {
 
 async function completeLoginSession(me, keepUpload, sGen, navigateByRole = true) {
   user = me;
-  if ($("token")) $("token").value = "";
-  if ($("home-token")) $("home-token").value = "";
   setAuthError(""); setAuthError("", $("home-auth-error"));
   if ($("auth-dialog").open) $("auth-dialog").close();
   const labelName = user.username ? `${user.username} · ` : `#${user.id} · `;
@@ -1140,34 +1161,6 @@ function handlePasswordAuth(e, endpoint, payloadFn, errorEl) {
   })();
 }
 
-function handleLoginSubmit(e, inputEl, errorEl, isModal) {
-  e.preventDefault();
-  const btn = e.submitter, myAuth = ++authSeq;
-  if (btn) btn.disabled = true;
-  setAuthError("", errorEl);
-  (async () => {
-    const candidate = inputEl.value.trim();
-    const keepUpload = pendingUpload;
-    resetAllSession();
-    const sGen = sessionGen;
-    token = candidate;
-    authMode = "bearer";
-    try {
-      const me = await api("/me", {}, reqCtrl?.signal, sGen);
-      if (sGen !== sessionGen) return;
-      await completeLoginSession(me, keepUpload, sGen, true);
-    } catch (err) {
-      if (sGen !== sessionGen) return;
-      resetAllSession();
-      loadJobs(0, sessionGen);
-      if (!err.stale && err.name !== "AbortError") {
-        setAuthError(err.message, errorEl);
-        if (!isModal || $("auth-dialog").open) inputEl.focus();
-      }
-    } finally { if (btn && myAuth === authSeq) btn.disabled = false; }
-  })();
-}
-
 async function restoreSessionOnBoot() {
   const sGen = sessionGen;
   try {
@@ -1183,8 +1176,6 @@ async function restoreSessionOnBoot() {
   } catch { return false; }
 }
 
-$("connect-form").addEventListener("submit", (e) => handleLoginSubmit(e, $("token"), $("auth-error"), true));
-if ($("home-token-form")) $("home-token-form").addEventListener("submit", (e) => handleLoginSubmit(e, $("home-token"), $("home-auth-error"), false));
 if ($("home-login-form")) $("home-login-form").addEventListener("submit", (e) => handlePasswordAuth(
   e, "/auth/login", () => ({ username: $("home-username").value.trim(), password: $("home-password").value }), $("home-auth-error")
 ));
@@ -1246,7 +1237,6 @@ $("reanalyze-btn").onclick = (e) => withBusy(e.currentTarget, (sGen) => {
 });
 $("cv-picker").onchange = (e) => selectCv(e.target.value, true);
 $("cv").onchange = (e) => selectCv(e.target.value, true);
-$("legacy-cv").onchange = (e) => selectCv(e.target.value, true);
 $("toggle-profile-edit").onclick = () => { $("live-rec-form").hidden = !$("live-rec-form").hidden; };
 $("cancel-profile-edit").onclick = () => { $("live-rec-form").hidden = true; };
 
@@ -1263,11 +1253,16 @@ $("live-rec-form").addEventListener("submit", (e) => {
   withBusy(e.submitter || $("load-live-rec"), (sGen) => runRecommendations(profile, abortActive(), sGen, selGen));
 });
 
-$("job-search").addEventListener("input", () => {
+function scheduleCatalogFilter() {
   if (searchTimer) clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => loadJobs(0, sessionGen), 250);
-});
-$("job-location").addEventListener("change", () => loadJobs(0, sessionGen));
+  searchTimer = setTimeout(() => loadJobs(0, sessionGen), 200);
+}
+for (const fid of ["job-search", "job-location", "job-salary"]) {
+  const inp = $(fid);
+  if (!inp) continue;
+  inp.addEventListener("input", scheduleCatalogFilter);
+  inp.addEventListener("change", () => loadJobs(0, sessionGen));
+}
 $("reload-jobs").onclick = (e) => withBusy(e.currentTarget, (sGen) => loadJobs(jobsState.offset, sGen));
 $("jobs-prev").onclick = (e) => withBusy(e.currentTarget, (sGen) => loadJobs(Math.max(0, jobsState.offset - jobsState.limit), sGen));
 $("jobs-next").onclick = (e) => withBusy(e.currentTarget, (sGen) => loadJobs(jobsState.offset + jobsState.limit, sGen));
@@ -1379,32 +1374,6 @@ $("question-form").addEventListener("submit", (e) => {
   });
 });
 
-function legacyPair() {
-  const cv_id = Number($("legacy-cv").value), jd_id = Number($("jd").value);
-  if (!cv_id || !jd_id) throw new Error("Hãy chọn một CV và một tài liệu JD trước.");
-  return { cv_id, jd_id };
-}
-
-$("evaluate").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
-  const data = await postJson("/evaluations", legacyPair(), reqCtrl?.signal, sGen);
-  if (sGen !== sessionGen) return;
-  const box = $("result");
-  box.replaceChildren(el("h3", `Mức độ phù hợp: ${data.result.score}/100`));
-  for (const c of data.result.criteria) {
-    box.append(el("h3", c.criterion), el("p", c.explanation));
-    if (c.cv_evidence) box.append(el("blockquote", c.cv_evidence));
-  }
-  setStatus("Đã hoàn tất kiểm tra hồ sơ.");
-});
-
-$("prepare").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
-  const data = await postJson("/confirmations", legacyPair(), reqCtrl?.signal, sGen);
-  if (sGen !== sessionGen) return;
-  pendingConfirm = data;
-  const p = pendingConfirm.parameters;
-  $("confirm-summary").textContent = `CV #${p.cv_id}: ${docTitle(p.cv_id)}\nJD #${p.jd_id}: ${docTitle(p.jd_id)}`;
-  $("confirmation").showModal();
-});
 $("cancel").onclick = invalidateConfirm;
 $("confirmation").addEventListener("cancel", () => { pendingConfirm = null; });
 $("confirm-write").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
@@ -1413,8 +1382,7 @@ $("confirm-write").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
   invalidateConfirm();
   const app = await postJson("/applications", req, reqCtrl?.signal, sGen);
   if (sGen !== sessionGen) return;
-  $("result").replaceChildren(el("p", `Đã lưu đơn ứng tuyển #${app.id}: ${docTitle(app.cv_id)} → ${docTitle(app.jd_id)}.`));
-  setStatus("Đã lưu đơn ứng tuyển.");
+  setStatus(`Đã lưu đơn ứng tuyển #${app.id}.`);
 });
 
 $("close-job-modal").onclick = () => { pendingCatalogConfirm = null; $("job-detail-dialog").close(); };
@@ -1478,7 +1446,10 @@ if ($("job-save-draft")) $("job-save-draft").onclick = (e) => withBusy(e.current
 });
 
 async function loadApplications(sGen = sessionGen) {
-  if (!isAuthed()) return;
+  if (!isAuthed()) {
+    $("apps-list").replaceChildren(el("p", "Đăng nhập để xem lịch sử đơn ứng tuyển, bản nháp và khảo sát việc làm.", "muted"));
+    return;
+  }
   try {
     const [legacy, catalog] = await Promise.all([
       api("/applications", {}, undefined, sGen),
