@@ -298,11 +298,17 @@ def test_public_jobs_server_filter_and_catalog_apply_snapshot_and_status(env):
     assert c.post("/api/v1/jobs/missing-job/apply", headers=auth(t),
                   json={"cv_id": 1, "job_version": 1}).status_code == 404
 
-    applied = c.post("/api/v1/jobs/backend-open/apply", headers=auth(t), json={"cv_id": 1, "job_version": 1})
+    prep = c.post("/api/v1/jobs/backend-open/confirmations", headers=auth(t), json={"cv_id": 1, "job_version": 1})
+    assert prep.status_code == 201
+    tok = prep.json()["confirmation_token"]
+    applied = c.post("/api/v1/jobs/backend-open/apply", headers=auth(t),
+                     json={"cv_id": 1, "job_version": 1, "confirmation_token": tok})
     assert applied.status_code == 201 and applied.json()["status"] == "submitted"
     app_id = applied.json()["id"]
+    # New confirmation for same root job rejected as duplicate
+    prep2 = c.post("/api/v1/jobs/backend-open/confirmations", headers=auth(t), json={"cv_id": 1, "job_version": 1})
     assert c.post("/api/v1/jobs/backend-open/apply", headers=auth(t),
-                  json={"cv_id": 1, "job_version": 1}).status_code == 409
+                  json={"cv_id": 1, "job_version": 1, "confirmation_token": prep2.json()["confirmation_token"]}).status_code == 409
 
     stu_apps = c.get("/api/v1/job-applications", headers=auth(t)).json()["items"]
     assert len(stu_apps) == 1 and "cv_text_snapshot" not in stu_apps[0]
@@ -318,8 +324,9 @@ def test_public_jobs_server_filter_and_catalog_apply_snapshot_and_status(env):
 
 
 def test_job_versions_listing_and_admin_approval_publishes_to_catalog(env):
-    c, t, _, now = env
+    c, t, path, now = env
     from datetime import datetime, timezone
+    from app.db import connect
     expires = datetime.fromtimestamp(now[0] + 10 * 86400, timezone.utc).isoformat()
     payload = {
         "title": "Thực tập IoT", "employer": "Lab Mẫu", "job_type": "internship",
@@ -336,6 +343,12 @@ def test_job_versions_listing_and_admin_approval_publishes_to_catalog(env):
     assert c.post("/api/v1/job-versions/iot-new/1/decision", headers=auth(t, "reviewer"),
                   json={"decision": "approved"}).status_code == 403
 
+    # Must pass M9 screening (pending_approval) before admin can approve (A-04)
+    with connect(path) as db:
+        db.execute(
+            "UPDATE job_versions SET state='pending_approval', screening_json=? WHERE job_id='iot-new' AND version=1",
+            (json.dumps({"risk_score": 0.1, "threshold": 0.4, "signal_points": {}}),),
+        )
     dec = c.post("/api/v1/job-versions/iot-new/1/decision", headers=auth(t, "admin"), json={"decision": "approved"})
     assert dec.status_code == 200 and dec.json()["published"] is True
     pub = c.get("/api/v1/public/jobs?q=ESP32").json()

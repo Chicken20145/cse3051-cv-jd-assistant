@@ -80,7 +80,8 @@ def test_admin_decision_reason_preserves_m9_screening_and_takedown_unpublishes(t
         assert saved["threshold"] == 0.7
         assert saved["signal_points"] == {"fee_signal": 40}
         assert saved["admin_decision"] == {
-            "decision": "approved", "reason": "Đã xác minh thông tin", "decided_at": t_approve,
+            "decision": "approved", "reason": "Đã xác minh thông tin",
+            "previous_state": "held_for_review", "decided_by": 4, "decided_at": t_approve,
         }
 
         # Takedown approved -> rejected removes job from /api/v1/public/jobs and preserves M9 fields
@@ -100,7 +101,8 @@ def test_admin_decision_reason_preserves_m9_screening_and_takedown_unpublishes(t
         assert listed["screening"]["risk_score"] == 0.82
         assert listed["screening"]["signal_points"] == {"fee_signal": 40}
         assert listed["screening"]["admin_decision"] == {
-            "decision": "rejected", "reason": "Tạm dừng tuyển", "decided_at": t_reject,
+            "decision": "rejected", "reason": "Tạm dừng tuyển",
+            "previous_state": "approved", "decided_by": 4, "decided_at": t_reject,
         }
 
         # Takedown seeded job with initially NULL screening_json
@@ -141,14 +143,18 @@ def test_job_versions_q_and_state_filters(env):
     assert r_page["total"] == 3 and len(r_page["items"]) == 1
 
 
+def _confirmed_apply(c, headers, job_id, cv_id, job_version=1):
+    tok = c.post(f"/api/v1/jobs/{job_id}/confirmations", headers=headers,
+                 json={"cv_id": cv_id, "job_version": job_version}).json()["confirmation_token"]
+    return c.post(f"/api/v1/jobs/{job_id}/apply", headers=headers,
+                  json={"cv_id": cv_id, "job_version": job_version, "confirmation_token": tok})
+
+
 def test_job_applications_status_and_job_id_filters(env):
     c, t, _, _ = env
-    a1 = c.post("/api/v1/jobs/backend-open/apply", headers=auth(t, "student_a"),
-                json={"cv_id": 1, "job_version": 1}).json()["id"]
-    a2 = c.post("/api/v1/jobs/data-intern/apply", headers=auth(t, "student_a"),
-                json={"cv_id": 1, "job_version": 1}).json()["id"]
-    a3 = c.post("/api/v1/jobs/backend-open/apply", headers=auth(t, "student_b"),
-                json={"cv_id": 2, "job_version": 1}).json()["id"]
+    a1 = _confirmed_apply(c, auth(t, "student_a"), "backend-open", 1).json()["id"]
+    a2 = _confirmed_apply(c, auth(t, "student_a"), "data-intern", 1).json()["id"]
+    a3 = _confirmed_apply(c, auth(t, "student_b"), "backend-open", 2).json()["id"]
 
     assert c.put(f"/api/v1/job-applications/{a1}/status", headers=auth(t, "reviewer"),
                  json={"status": "shortlisted"}).status_code == 200
@@ -189,7 +195,7 @@ def test_admin_overview_permissions_counts_and_table_safety(env):
     assert body["users_by_role"] == {"student": 2, "reviewer": 1, "admin": 1}
     assert body["jobs_by_state"] == {
         "pending_screening": 0, "held_for_review": 0, "pending_approval": 0,
-        "approved": 2, "rejected": 0,
+        "needs_info": 0, "approved": 2, "rejected": 0,
     }
     assert body["applications_by_status"] == {"submitted": 0, "reviewing": 0, "shortlisted": 0, "rejected": 0}
     assert body["cv_count"] == 2 and body["jd_doc_count"] == 2 and body["source_doc_count"] == 0
@@ -200,8 +206,7 @@ def test_admin_overview_permissions_counts_and_table_safety(env):
                   json={"kind": "source", "title": "Quy chế", "text": "Hướng dẫn thực tập."}).status_code == 201
     assert c.post("/api/v1/job-versions/new-pending", headers=auth(t, "reviewer"),
                   json=job_payload(now[0])).status_code == 201
-    app_id = c.post("/api/v1/jobs/backend-open/apply", headers=auth(t, "student_a"),
-                    json={"cv_id": 1, "job_version": 1}).json()["id"]
+    app_id = _confirmed_apply(c, auth(t, "student_a"), "backend-open", 1).json()["id"]
     assert c.put(f"/api/v1/job-applications/{app_id}/status", headers=auth(t, "reviewer"),
                  json={"status": "reviewing"}).status_code == 200
 
