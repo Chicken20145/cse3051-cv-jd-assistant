@@ -9,6 +9,7 @@
     ["approved", "Đã duyệt đăng"],
     ["pending_approval", "Chờ duyệt đăng"],
     ["held_for_review", "Cần rà soát (M9)"],
+    ["needs_info", "Cần bổ sung"],
     ["rejected", "Đã từ chối"],
   ];
   const APP_TABS = [
@@ -45,7 +46,7 @@
 
   function isReviewer() {
     const sess = bridge?.getSession();
-    return Boolean(sess && sess.token && sess.user?.role === "reviewer");
+    return Boolean(sess && (sess.isAuthed || sess.token) && sess.user?.role === "reviewer");
   }
 
   function stateBadgeClass(state) {
@@ -134,32 +135,50 @@
     }
   }
 
-  function prefillNewVersion(job) {
+  function toLocalDatetimeValue(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function prefillFormFromData(jobId, d, bannerMsg) {
     const $ = bridge.$;
-    const d = job.data || {};
-    if ($("jv-id")) $("jv-id").value = job.job_id || "";
+    if ($("jv-id")) $("jv-id").value = jobId || "";
     if ($("jv-title")) $("jv-title").value = d.title || "";
     if ($("jv-employer")) $("jv-employer").value = d.employer || "";
     if ($("jv-location")) $("jv-location").value = d.location || "";
     setSelectIfPresent($("jv-type"), d.job_type);
     setSelectIfPresent($("jv-work-mode"), d.work_mode);
-    const sal = d.salary;
-    if ($("jv-salary-min")) {
-      $("jv-salary-min").value = sal?.status === "specified" && sal.min_amount != null ? String(sal.min_amount) : "";
-    }
-    if ($("jv-salary-max")) {
-      $("jv-salary-max").value = sal?.status === "specified" && sal.max_amount != null ? String(sal.max_amount) : "";
-    }
+    if ($("jv-deadline") && d.expires_at) $("jv-deadline").value = toLocalDatetimeValue(d.expires_at);
+    if ($("jv-channel")) $("jv-channel").value = d.apply_channel || "internal";
+    const sal = d.salary || {};
+    setSelectIfPresent($("jv-salary-status"), sal.status || "not_stated");
+    setSelectIfPresent($("jv-salary-period"), sal.period || "month");
+    if ($("jv-salary-min")) $("jv-salary-min").value = sal.status === "specified" && sal.min_amount != null ? String(sal.min_amount) : "";
+    if ($("jv-salary-max")) $("jv-salary-max").value = sal.status === "specified" && sal.max_amount != null ? String(sal.max_amount) : "";
+    const alw = d.allowance || {};
+    setSelectIfPresent($("jv-allowance-status"), alw.status || "not_stated");
+    if ($("jv-allowance-min")) $("jv-allowance-min").value = alw.status === "specified" && alw.min_amount != null ? String(alw.min_amount) : "";
+    const fee = d.fee || {};
+    setSelectIfPresent($("jv-fee-status"), fee.status || "no");
+    if ($("jv-fee-note")) $("jv-fee-note").value = fee.note || "";
+    const exp = d.experience || {};
+    setSelectIfPresent($("jv-exp-status"), exp.status || "not_stated");
+    if ($("jv-exp-months")) $("jv-exp-months").value = exp.min_months != null ? String(exp.min_months) : "";
     if ($("jv-description")) $("jv-description").value = d.description || "";
     if ($("jv-requirements")) $("jv-requirements").value = d.requirements || "";
-
-    const nextVer = Number(job.version || 0) + 1;
-    const msg = `Đang soạn phiên bản mới (v${nextVer}) cho tin ${job.job_id}. Chỉnh sửa thông tin cần thiết rồi gửi đăng tin.`;
-    setFormBanner(msg);
-    bridge.setStatus(msg);
+    if (bannerMsg) { setFormBanner(bannerMsg); bridge.setStatus(bannerMsg); }
     const form = $("job-version-form");
     if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
     if ($("jv-title")) $("jv-title").focus();
+  }
+
+  function prefillNewVersion(job) {
+    const nextVer = Number(job.version || 0) + 1;
+    const msg = `Đang soạn phiên bản mới (v${nextVer}) cho tin ${job.job_id}. Chỉnh sửa thông tin cần thiết rồi gửi đăng tin.`;
+    prefillFormFromData(job.job_id, job.data || {}, msg);
   }
 
   function renderJobCard(j) {
@@ -368,80 +387,136 @@
     return n;
   }
 
+  function buildJobPayloadFromForm(strict) {
+    const $ = bridge.$;
+    const jobId = ($("jv-id")?.value || "").trim();
+    const title = ($("jv-title")?.value || "").trim();
+    const employer = ($("jv-employer")?.value || "").trim();
+    const location = ($("jv-location")?.value || "").trim() || null;
+    const jobType = $("jv-type")?.value || "internship";
+    const workMode = $("jv-work-mode")?.value || null;
+    const channel = ($("jv-channel")?.value || "").trim() || "internal";
+    const description = ($("jv-description")?.value || "").trim();
+    const requirements = ($("jv-requirements")?.value || "").trim();
+    const rawDeadline = ($("jv-deadline")?.value || "").trim();
+    const expiresAt = rawDeadline ? new Date(rawDeadline).toISOString() : null;
+
+    const salStatus = $("jv-salary-status")?.value || "not_stated";
+    const salPeriod = $("jv-salary-period")?.value || "month";
+    const sMin = parseOptionalInt($("jv-salary-min")?.value, "Lương tối thiểu");
+    const sMax = parseOptionalInt($("jv-salary-max")?.value, "Lương tối đa");
+    const salary = salStatus === "specified"
+      ? { status: "specified", min_amount: sMin, max_amount: sMax, currency: "VND", period: salPeriod }
+      : { status: salStatus };
+
+    const alwStatus = $("jv-allowance-status")?.value || "not_stated";
+    const aMin = parseOptionalInt($("jv-allowance-min")?.value, "Phụ cấp");
+    const allowance = alwStatus === "specified"
+      ? { status: "specified", min_amount: aMin, max_amount: null, currency: "VND", period: "month" }
+      : { status: alwStatus };
+
+    const feeStatus = $("jv-fee-status")?.value || "no";
+    const feeNote = ($("jv-fee-note")?.value || "").trim() || null;
+    const fee = feeStatus === "yes" ? { status: "yes", note: feeNote } : { status: feeStatus };
+
+    const expStatus = $("jv-exp-status")?.value || "not_stated";
+    const expMonths = parseOptionalInt($("jv-exp-months")?.value, "Số tháng kinh nghiệm");
+    const experience = (expStatus === "preferred" || expStatus === "required") && expMonths !== null
+      ? { status: expStatus, min_months: expMonths }
+      : { status: expStatus };
+
+    const body = {
+      title, employer, job_type: jobType, location, work_mode: workMode,
+      description, requirements, expires_at: expiresAt, apply_channel: channel,
+      fee, salary, allowance, experience,
+    };
+    if (!JOB_ID_RE.test(jobId)) throw new Error("Mã tin chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (tối đa 80 ký tự).");
+    if (strict) {
+      if (!title || !employer || (!location && !workMode) || !description || !requirements || !expiresAt) {
+        throw new Error("Vui lòng điền đầy đủ tiêu đề, doanh nghiệp, địa điểm hoặc hình thức, hạn nộp, mô tả và yêu cầu.");
+      }
+      if (description.length > 600 || requirements.length > 600) {
+        throw new Error("Mô tả công việc và yêu cầu ứng viên không vượt quá 600 ký tự.");
+      }
+      if (new TextEncoder().encode(requirements).length > 2000) {
+        throw new Error("Yêu cầu ứng viên vượt quá giới hạn 2.000 byte UTF-8.");
+      }
+      if (salStatus === "specified" && sMin === null && sMax === null) {
+        throw new Error("Đã chọn mức lương cụ thể nhưng chưa nhập số tiền.");
+      }
+      if (sMin !== null && sMax !== null && sMin > sMax) {
+        throw new Error("Lương tối thiểu không được lớn hơn lương tối đa.");
+      }
+      if (feeStatus === "yes" && !feeNote) {
+        throw new Error("Vui lòng mô tả khoản phí khi chọn Có thu phí.");
+      }
+    }
+    return { jobId, body };
+  }
+
+  async function loadJobDrafts(sGen) {
+    if (!isReviewer()) return;
+    const activeGen = sGen ?? bridge.getSession().sessionGen;
+    const list = bridge.$("reviewer-drafts-list");
+    if (!list) return;
+    try {
+      const data = await bridge.api("/job-drafts?limit=50", {}, undefined, activeGen);
+      if (isStale(activeGen)) return;
+      const items = data.items || [];
+      list.replaceChildren();
+      if (!items.length) return;
+      list.append(bridge.el("h3", `Bản nháp tin đã lưu (${items.length})`));
+      for (const d of items) {
+        const card = bridge.el("article", null, "job-card");
+        const head = bridge.el("div", null, "job-card-head");
+        const info = bridge.el("div");
+        info.append(
+          bridge.el("h3", `${d.payload?.title || "(Chưa có tiêu đề)"} (${d.job_id})`),
+          bridge.el("p", `Cập nhật: ${formatDate(d.updated_at)}`, "muted"),
+        );
+        head.append(info, bridge.el("span", "Bản nháp (chưa nộp)", "badge warn"));
+        card.append(head);
+        const row = bridge.el("div", null, "actions");
+        const editBtn = bridge.el("button", "Tiếp tục sửa", "btn secondary");
+        editBtn.type = "button";
+        editBtn.onclick = () => prefillFormFromData(d.job_id, d.payload || {}, `Đang sửa bản nháp ${d.job_id}.`);
+        const subBtn = bridge.el("button", "Nộp bản nháp", "btn primary");
+        subBtn.type = "button";
+        subBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
+          const res = await bridge.postJson(`/job-drafts/${d.id}/submit`, {}, undefined, sg);
+          if (isStale(sg)) return;
+          setFormBanner(`Đã nộp bản nháp ${res.job_id} (v${res.version}) · Trạng thái: ${bridge.JOB_STATE[res.state] || res.state}.`);
+          await Promise.all([loadJobDrafts(sg), loadSubmittedJobs(sg)]);
+        });
+        const delBtn = bridge.el("button", "Xóa nháp", "btn ghost");
+        delBtn.type = "button";
+        delBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
+          await bridge.api(`/job-drafts/${d.id}`, { method: "DELETE" }, undefined, sg);
+          if (!isStale(sg)) await loadJobDrafts(sg);
+        });
+        row.append(editBtn, subBtn, delBtn);
+        card.append(row);
+        list.append(card);
+      }
+    } catch { /* ignore */ }
+  }
+
   function handleJobSubmit(e) {
     e.preventDefault();
     if (!isReviewer()) {
       bridge.setStatus("Chỉ tài khoản nhà tuyển dụng mới có thể đăng tin.");
       return;
     }
-    const $ = bridge.$;
-    const jobId = ($("jv-id")?.value || "").trim();
-    const title = ($("jv-title")?.value || "").trim();
-    const employer = ($("jv-employer")?.value || "").trim();
-    const location = ($("jv-location")?.value || "").trim();
-    const jobType = $("jv-type")?.value || "internship";
-    const workMode = $("jv-work-mode")?.value || "onsite";
-    const description = ($("jv-description")?.value || "").trim();
-    const requirements = ($("jv-requirements")?.value || "").trim();
-
-    if (!JOB_ID_RE.test(jobId)) {
-      bridge.setStatus("Mã tin chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (tối đa 80 ký tự).");
-      $("jv-id")?.focus();
-      return;
-    }
-    if (!title || !employer || !location || !description || !requirements) {
-      bridge.setStatus("Vui lòng điền đầy đủ tiêu đề, doanh nghiệp, địa điểm, mô tả và yêu cầu.");
-      return;
-    }
-    if (description.length > 600 || requirements.length > 600) {
-      bridge.setStatus("Mô tả công việc và yêu cầu ứng viên không vượt quá 600 ký tự.");
-      return;
-    }
-    if (new TextEncoder().encode(requirements).length > 2000) {
-      bridge.setStatus("Yêu cầu ứng viên vượt quá giới hạn 2.000 byte UTF-8.");
-      return;
-    }
-
-    let sMin = null;
-    let sMax = null;
-    try {
-      sMin = parseOptionalInt($("jv-salary-min")?.value, "Lương tối thiểu");
-      sMax = parseOptionalInt($("jv-salary-max")?.value, "Lương tối đa");
-    } catch (err) {
-      bridge.setStatus(err.message);
-      return;
-    }
-    if (sMin !== null && sMax !== null && sMin > sMax) {
-      bridge.setStatus("Lương tối thiểu không được lớn hơn lương tối đa.");
-      $("jv-salary-min")?.focus();
-      return;
-    }
-
-    const salary = (sMin !== null || sMax !== null)
-      ? { status: "specified", min_amount: sMin, max_amount: sMax, currency: "VND", period: "month" }
-      : { status: "negotiable" };
-
-    const body = {
-      title,
-      employer,
-      job_type: jobType,
-      location,
-      work_mode: workMode,
-      description,
-      requirements,
-      expires_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
-      apply_channel: "internal",
-      fee: { status: "no" },
-      salary,
-      allowance: { status: "not_stated" },
-      experience: { status: "not_stated" },
-    };
+    let built;
+    try { built = buildJobPayloadFromForm(true); }
+    catch (err) { bridge.setStatus(err.message); return; }
+    const { jobId, body } = built;
 
     bridge.withBusy(e.submitter, async (sGen) => {
       const res = await bridge.postJson(`/job-versions/${encodeURIComponent(jobId)}`, body, undefined, sGen);
       if (isStale(sGen)) return;
-      $("job-version-form")?.reset();
-      knownJobTitles.set(res.job_id, title);
+      bridge.$("job-version-form")?.reset();
+      knownJobTitles.set(res.job_id, body.title);
       if (jobStateFilter || jobQuery) {
         jobStateFilter = "";
         jobQuery = "";
@@ -560,6 +635,37 @@
     if (reloadBtn) {
       reloadBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, (sGen) => loadSubmittedJobs(sGen));
     }
+    const saveDraftBtn = $("jv-save-draft");
+    if (saveDraftBtn) {
+      saveDraftBtn.onclick = (ev) => {
+        let built;
+        try { built = buildJobPayloadFromForm(false); }
+        catch (err) { bridge.setStatus(err.message); return; }
+        bridge.withBusy(ev.currentTarget, async (sGen) => {
+          const res = await bridge.postJson("/job-drafts", { job_id: built.jobId, payload: built.body }, undefined, sGen);
+          if (isStale(sGen)) return;
+          setFormBanner(`Đã lưu bản nháp ${res.job_id} lúc ${res.saved_at_utc} (chưa nộp lên hàng duyệt).`);
+          await loadJobDrafts(sGen);
+        });
+      };
+    }
+    const pdfImport = $("jv-pdf-import");
+    if (pdfImport) {
+      pdfImport.addEventListener("change", () => {
+        const file = pdfImport.files?.[0];
+        if (!file) return;
+        bridge.withBusy(null, async (sGen) => {
+          const fd = new FormData();
+          fd.set("file", file);
+          const res = await bridge.api("/job-drafts/import-pdf", { method: "POST", body: fd }, undefined, sGen);
+          if (isStale(sGen)) return;
+          const txt = String(res.text || "").trim();
+          if ($("jv-description") && !$("jv-description").value.trim()) $("jv-description").value = txt.slice(0, 600);
+          else if ($("jv-requirements")) $("jv-requirements").value = txt.slice(0, 600);
+          bridge.setStatus(`Đã đọc ${res.chars} ký tự từ tệp PDF vào biểu mẫu tin.`);
+        });
+      });
+    }
 
     buildJobsToolbar();
     buildApplicationsSection();
@@ -569,7 +675,7 @@
     if (!mounted || !isReviewer()) return;
     const activeGen = sGen ?? bridge.getSession().sessionGen;
     if (isStale(activeGen)) return;
-    return Promise.all([loadSubmittedJobs(activeGen), loadReviewerApplications(activeGen)]);
+    return Promise.all([loadJobDrafts(activeGen), loadSubmittedJobs(activeGen), loadReviewerApplications(activeGen)]);
   }
 
   function reset() {
@@ -593,6 +699,7 @@
 
     if (jobsCountBadge) jobsCountBadge.textContent = "0 tin";
     if (appsCountBadge) appsCountBadge.textContent = "0 đơn";
+    if (bridge?.$("reviewer-drafts-list")) bridge.$("reviewer-drafts-list").replaceChildren();
     if (bridge?.$("reviewer-jobs-list")) bridge.$("reviewer-jobs-list").replaceChildren();
     if (appsList) appsList.replaceChildren();
     if (bridge?.$("job-version-form")) bridge.$("job-version-form").reset();

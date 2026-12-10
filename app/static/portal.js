@@ -10,18 +10,28 @@ const MISSING_LABELS = { skills_or_experience: "kỹ năng hoặc kinh nghiệm"
 const APP_STATUS = { submitted: "Đã nhận", reviewing: "Đang xem", shortlisted: "Phù hợp", rejected: "Từ chối" };
 const JOB_STATE = {
   pending_screening: "Chờ sàng lọc", held_for_review: "Cần rà soát (M9)",
-  pending_approval: "Chờ duyệt đăng", approved: "Đã duyệt đăng", rejected: "Đã từ chối",
+  pending_approval: "Chờ duyệt đăng", needs_info: "Cần bổ sung",
+  approved: "Đã duyệt đăng", rejected: "Đã từ chối",
 };
 const MESSAGES = {
   AI_UNAVAILABLE: "Chức năng này chưa sẵn sàng. Bạn có thể thử lại sau.",
   INVALID_AI_OUTPUT: "Chưa thể xử lý kết quả. Vui lòng thử lại sau.",
   CLOUD_DISABLED: "Chức năng này chưa được bật.",
-  UNAUTHENTICATED: "Khóa truy cập không đúng hoặc đã hết hạn.",
+  UNAUTHENTICATED: "Bạn cần đăng nhập hoặc phiên đã hết hạn.",
+  INVALID_CREDENTIALS: "Tên đăng nhập hoặc mật khẩu không đúng.",
+  USERNAME_TAKEN: "Tên đăng nhập đã tồn tại. Vui lòng chọn tên khác.",
+  RATE_LIMITED: "Thử quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.",
+  CSRF_INVALID: "Phiên làm việc đã hết hạn bảo mật. Vui lòng tải lại trang.",
+  PASSWORD_MISMATCH: "Mật khẩu mới và xác nhận mật khẩu không khớp.",
+  PASSWORD_UNCHANGED: "Mật khẩu mới phải khác mật khẩu hiện tại.",
   FORBIDDEN: "Tài khoản của bạn không có quyền thực hiện thao tác này.",
   VALIDATION_ERROR: "Thông tin chưa hợp lệ. Hãy kiểm tra lại các mục vừa nhập.",
   CONFIRMATION_REQUIRED: "Bạn cần xem lại và xác nhận đơn trước khi tiếp tục.",
-  INVALID_CONFIRMATION: "Lần xác nhận này không còn hiệu lực. Vui lòng mở lại đơn.",
-  DUPLICATE_APPLICATION: "Bạn đã ứng tuyển tài liệu JD này bằng CV đã chọn.",
+  INVALID_CONFIRMATION: "Lần xác nhận này không còn hiệu lực hoặc phiên bản CV/tin đã đổi. Vui lòng xác nhận lại.",
+  DUPLICATE_APPLICATION: "Bạn đã ứng tuyển tin tuyển dụng này rồi.",
+  SCREENING_REQUIRED: "Tin chưa qua sàng lọc M9 nên chưa thể duyệt công khai.",
+  REASON_REQUIRED: "Vui lòng nhập lý do trước khi thực hiện thao tác này.",
+  INVALID_STATE_TRANSITION: "Trạng thái tin hiện tại không cho phép thao tác này.",
   VERSION_CONFLICT: "Phiên bản CV đã thay đổi. Hãy tải lại bản mới nhất trước khi lưu.",
   PDF_NO_TEXT: "Không đọc được chữ trong tệp này. Hãy chọn PDF có lớp chữ hoặc dán nội dung.",
   PDF_TOO_LARGE: "Tệp vượt quá 2 MB. Vui lòng chọn tệp nhỏ hơn.",
@@ -31,7 +41,9 @@ const MESSAGES = {
   TEXT_TOO_LONG: "Nội dung vượt giới hạn 20.000 ký tự.",
 };
 
-let token = "", user = null, documents = [], selectedCvId = null, pendingConfirm = null, pendingUpload = null, activeModalJob = null;
+let token = "", csrfToken = "", authMode = "", user = null, documents = [], selectedCvId = null;
+let pendingConfirm = null, pendingCatalogConfirm = null, pendingUpload = null, activeModalJob = null;
+function isAuthed() { return Boolean(user && (token || authMode === "cookie")); }
 let statusTimer = null;
 let activeView = "viec-lam", jobsState = { items: [], total: 0, limit: 20, offset: 0 }, jobCache = new Map();
 let appliedJobs = new Set(), knownLocations = new Set(), searchTimer = null;
@@ -52,10 +64,11 @@ function setStatus(msg) {
 }
 function setAuthError(msg, elErr = $("auth-error")) { if (!elErr) return; elErr.textContent = msg || ""; elErr.hidden = !msg; }
 function syncAuthBoxes() {
-  const authed = Boolean(user && token);
+  const authed = isAuthed();
   const isStudent = Boolean(authed && user.role === "student");
   if ($("guest-login-box")) $("guest-login-box").hidden = authed;
   if ($("authed-profile-box")) $("authed-profile-box").hidden = !isStudent;
+  if ($("open-change-password")) $("open-change-password").hidden = !(authed && authMode === "cookie");
 }
 function syncRoleVisibility() {
   const role = user?.role || "";
@@ -67,6 +80,7 @@ function syncRoleVisibility() {
   if ($("student-legacy-apply")) $("student-legacy-apply").hidden = nonStudent;
   if ($("apps-grid")) $("apps-grid").classList.toggle("single-col", nonStudent);
   if ($("reviewer-panel")) $("reviewer-panel").hidden = role !== "reviewer";
+  if ($("reviewer-source-box")) $("reviewer-source-box").hidden = Boolean(role === "reviewer" && user?.trusted_curator === false);
   if ($("admin-panel")) $("admin-panel").hidden = role !== "admin";
   const navHoSo = document.querySelector('.main-nav a[data-view="ho-so"]');
   if (navHoSo) {
@@ -79,7 +93,7 @@ function syncRoleVisibility() {
   }
 }
 function refreshRoleWorkspace(sGen = sessionGen) {
-  if (!token || !user) return;
+  if (!isAuthed()) return;
   if (user.role === "reviewer") {
     if (window.CK08Reviewer?.refresh) window.CK08Reviewer.refresh(sGen);
     else loadManagedJobs(sGen);
@@ -268,10 +282,15 @@ function draftKey(cv) { return cv ? `${cv.id}:${cv.version}` : ""; }
 
 async function api(path, options = {}, signal, sGen = sessionGen) {
   if (sGen !== sessionGen) throw staleErr();
-  if (!token) throw new Error("Bạn cần đăng nhập trước.");
-  const headers = { Authorization: "Bearer " + token, ...(options.headers || {}) };
+  if (!token && authMode !== "cookie") throw new Error("Bạn cần đăng nhập trước.");
+  const method = String(options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  if (token) headers.Authorization = "Bearer " + token;
+  if (authMode === "cookie" && csrfToken && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
   let res;
-  try { res = await fetch("/api/v1" + path, { ...options, headers, signal }); }
+  try { res = await fetch("/api/v1" + path, { ...options, headers, credentials: "same-origin", signal }); }
   catch (err) {
     if (err.name === "AbortError" || sGen !== sessionGen) throw staleErr();
     throw new Error("Mất kết nối. Vui lòng thử lại.");
@@ -280,7 +299,7 @@ async function api(path, options = {}, signal, sGen = sessionGen) {
   const data = await res.json();
   if (sGen !== sessionGen) throw staleErr();
   if (!res.ok) {
-    const e = new Error(MESSAGES[data.error?.code] || "Chưa thực hiện được thao tác này.");
+    const e = new Error(MESSAGES[data.error?.code] || data.error?.message || "Chưa thực hiện được thao tác này.");
     e.code = data.error?.code;
     throw e;
   }
@@ -314,10 +333,11 @@ function renderView() {
     else a.removeAttribute("aria-current");
   });
   syncRoleVisibility();
-  if (token && activeView === "don-ung-tuyen") {
+  if (isAuthed() && activeView === "don-ung-tuyen") {
     loadApplications(sessionGen);
+    if (user?.role === "student") { loadStudentDrafts(sessionGen); loadStudentSurveys(sessionGen); }
     if (user?.role === "admin" || user?.role === "reviewer") refreshRoleWorkspace(sessionGen);
-  } else if (token && activeView === "ho-so" && user?.role === "reviewer") {
+  } else if (isAuthed() && activeView === "ho-so" && user?.role === "reviewer") {
     refreshRoleWorkspace(sessionGen);
   }
 }
@@ -377,8 +397,8 @@ function syncCvEditors() {
   $("conflict-banner").hidden = true;
   if ($("add-cv-box")) $("add-cv-box").open = !cv;
   if (!cv) {
-    $("cv-version-meta").textContent = token ? "Chưa có CV" : "";
-    $("cv-version-meta").hidden = !token;
+    $("cv-version-meta").textContent = isAuthed() ? "Chưa có CV" : "";
+    $("cv-version-meta").hidden = !isAuthed();
     $("preview").textContent = "";
     renderCvSheet(null);
     $("edit-cv-title").value = ""; $("edit-cv-text").value = ""; $("replace-cv-title").value = "";
@@ -428,7 +448,7 @@ function appendJobDetails(box, job, includeMeta = false) {
 async function findCatalogJob(jobId, version, sGen) {
   const key = jobKey(jobId, version);
   if (jobCache.has(key)) return jobCache.get(key);
-  if (!token) return null;
+  if (!isAuthed()) return null;
   const limit = 50;
   for (let offset = 0; ; offset += limit) {
     const data = await api(`/jobs?limit=${limit}&offset=${offset}`, {}, undefined, sGen);
@@ -446,18 +466,21 @@ function selectedModalCv() {
 
 function syncJobModalApplyBtn() {
   const btn = $("job-apply-trigger");
+  const draftBtn = $("job-save-draft");
   const isManager = Boolean(user && user.role !== "student");
   btn.hidden = isManager;
+  if (draftBtn) draftBtn.hidden = !(isAuthed() && user?.role === "student");
   if (isManager) return;
   const already = activeModalJob && appliedJobs.has(jobKey(activeModalJob.job_id, activeModalJob.version));
   if (already) {
     btn.disabled = true;
     btn.textContent = "Đã ứng tuyển ✓";
+    if (draftBtn) draftBtn.hidden = true;
     return;
   }
   btn.disabled = false;
   const cv = selectedModalCv();
-  btn.textContent = !token ? "Đăng nhập để ứng tuyển" : (cv ? `Ứng tuyển bằng CV: ${cv.title} (v${cv.version})` : "Vào Hồ sơ để thêm CV trước");
+  btn.textContent = !isAuthed() ? "Đăng nhập để ứng tuyển" : (cv ? `Ứng tuyển bằng CV: ${cv.title} (v${cv.version})` : "Vào Hồ sơ để thêm CV trước");
 }
 
 function openJobModal(job) {
@@ -493,13 +516,14 @@ function openJobModal(job) {
   }
   const cvs = documents.filter((d) => d.kind === "cv");
   const wrap = $("job-modal-cv-wrap");
-  if (token && user?.role === "student" && cvs.length) {
+  if (isAuthed() && user?.role === "student" && cvs.length) {
     fillSelect($("job-modal-cv"), cvs, selectedCvId);
     wrap.hidden = false;
   } else {
     $("job-modal-cv").replaceChildren();
     wrap.hidden = true;
   }
+  pendingCatalogConfirm = null;
   syncJobModalApplyBtn();
   $("job-detail-dialog").showModal();
 }
@@ -540,6 +564,33 @@ function showRec(data) {
     };
     head.append(titleWrap, detailBtn);
     card.append(head);
+    // A-05: Render honest text similarity & grounded/insufficient/unavailable explanation status
+    const scoreLine = el("div", null, "job-meta");
+    if (typeof item.similarity === "number") {
+      scoreLine.append(el("span", `Độ tương đồng văn bản: ${item.similarity.toFixed(3)} (không phải xác suất trúng tuyển)`, "muted"));
+    }
+    const expSt = item.explanation_status || "unavailable";
+    const statusBadge = expSt === "grounded"
+      ? el("span", "Có căn cứ trích dẫn", "badge ok")
+      : expSt === "insufficient_evidence"
+        ? el("span", "Chưa đủ căn cứ giải thích", "badge warn")
+        : el("span", "Lý do chưa sẵn sàng", "badge");
+    scoreLine.append(statusBadge);
+    card.append(scoreLine);
+    const reasonBox = el("div", null, "reason-box");
+    if (expSt === "grounded" && item.reason) {
+      reasonBox.append(el("p", item.reason));
+      const profEx = item.evidence?.profile?.excerpt;
+      const jobEx = item.evidence?.job?.excerpt;
+      if (profEx || jobEx) {
+        reasonBox.append(el("small", `Trích đoạn — Hồ sơ: “${profEx || "—"}” · Tin: “${jobEx || "—"}”`, "muted"));
+      }
+    } else if (expSt === "insufficient_evidence") {
+      reasonBox.append(el("p", item.reason || "Chưa đủ căn cứ trích dẫn trực tiếp để giải thích gợi ý này.", "muted"));
+    } else {
+      reasonBox.append(el("p", item.reason || "Lý do gợi ý tạm chưa sẵn sàng.", "muted"));
+    }
+    card.append(reasonBox);
     const det = el("details");
     det.append(el("summary", "Xem yêu cầu"));
     const body = el("div", null, "rec-details");
@@ -734,13 +785,96 @@ async function publicGet(path, signal, sGen = sessionGen) {
 }
 
 async function refreshAppliedJobs(sGen = sessionGen) {
-  if (!token || user?.role !== "student") return;
+  if (!isAuthed() || user?.role !== "student") return;
   try {
     const data = await api("/job-applications?limit=100", {}, undefined, sGen);
     if (sGen !== sessionGen) return;
     appliedJobs = new Set((data.items || []).map((a) => jobKey(a.job_id, a.job_version)));
     renderCatalog();
   } catch { /* ignore background badge refresh error */ }
+}
+
+async function loadStudentDrafts(sGen = sessionGen) {
+  const wrap = $("student-drafts-wrap"), list = $("student-drafts-list");
+  if (!wrap || !list) return;
+  if (!isAuthed() || user?.role !== "student") { wrap.hidden = true; list.replaceChildren(); return; }
+  try {
+    const data = await api("/application-drafts?limit=50", {}, undefined, sGen);
+    if (sGen !== sessionGen) return;
+    const items = (data.items || []).filter((d) => d.status === "draft");
+    list.replaceChildren();
+    wrap.hidden = items.length === 0;
+    for (const d of items) {
+      const card = el("article", null, "job-card");
+      const head = el("div", null, "job-card-head");
+      const info = el("div");
+      info.append(el("h3", `Nháp đơn · ${d.job_id} (v${d.job_version})`),
+        el("p", `CV #${d.cv_id}${d.note ? " · " + d.note : ""}`, "muted"));
+      head.append(info, el("span", "Bản nháp (chưa gửi)", "badge warn"));
+      card.append(head);
+      const actions = el("div", null, "actions");
+      const openBtn = el("button", "Mở tin để xác nhận gửi", "btn primary");
+      openBtn.type = "button";
+      openBtn.onclick = async () => {
+        const job = await findCatalogJob(d.job_id, d.job_version, sessionGen);
+        if (job) { selectedCvId = d.cv_id; openJobModal(job); }
+        else setStatus("Tin tuyển dụng này hiện không còn mở.");
+      };
+      const delBtn = el("button", "Xóa nháp", "btn secondary");
+      delBtn.type = "button";
+      delBtn.onclick = (ev) => withBusy(ev.currentTarget, async (sg) => {
+        await api(`/application-drafts/${d.id}`, { method: "DELETE" }, undefined, sg);
+        if (sg === sessionGen) { setStatus("Đã xóa bản nháp đơn."); await loadStudentDrafts(sg); }
+      });
+      actions.append(openBtn, delBtn);
+      card.append(actions);
+      list.append(card);
+    }
+  } catch { /* ignore */ }
+}
+
+async function loadStudentSurveys(sGen = sessionGen) {
+  const wrap = $("student-surveys-wrap"), list = $("student-surveys-list");
+  if (!wrap || !list) return;
+  if (!isAuthed() || user?.role !== "student") { wrap.hidden = true; list.replaceChildren(); return; }
+  try {
+    const data = await api("/survey-rounds?limit=20", {}, undefined, sGen);
+    if (sGen !== sessionGen) return;
+    const items = data.items || [];
+    list.replaceChildren();
+    wrap.hidden = items.length === 0;
+    for (const r of items) {
+      const card = el("article", null, "job-card");
+      card.append(el("h3", `${r.title} (${r.code})`),
+        el("p", `Khóa: ${r.cohort} · Mốc: ${r.snapshot_date} · Hạn: ${DATE_FMT.format(new Date(r.deadline_at * 1000))}`, "muted"));
+      if (r.my_latest_response) {
+        const lbl = { employed: "Có việc", unemployed: "Chưa có việc", unknown: "Chưa rõ" }[r.my_latest_response.employment_status] || r.my_latest_response.employment_status;
+        card.append(el("p", `Phản hồi gần nhất (#${r.my_latest_response.receipt_seq}): ${lbl}`, "muted"));
+      }
+      if (r.status === "open") {
+        const row = el("div", null, "actions");
+        const sel = el("select", null, "status-select");
+        sel.setAttribute("aria-label", `Tình trạng việc làm cho đợt ${r.code}`);
+        for (const [val, label] of [["employed", "Có việc"], ["unemployed", "Chưa có việc"], ["unknown", "Chưa rõ"]]) {
+          const opt = el("option", label); opt.value = val; sel.append(opt);
+        }
+        const sendBtn = el("button", "Gửi phản hồi khảo sát", "btn primary");
+        sendBtn.type = "button";
+        sendBtn.onclick = (ev) => withBusy(ev.currentTarget, async (sg) => {
+          const res = await postJson(`/survey-rounds/${r.id}/responses`, { employment_status: sel.value }, undefined, sg);
+          if (sg === sessionGen) {
+            setStatus(`Đã ghi nhận phản hồi #${res.receipt_seq} cho đợt ${r.code}.`);
+            await loadStudentSurveys(sg);
+          }
+        });
+        row.append(sel, sendBtn);
+        card.append(row);
+      } else {
+        card.append(el("span", "Đợt khảo sát đã đóng", "badge"));
+      }
+      list.append(card);
+    }
+  } catch { /* ignore */ }
 }
 
 const CITY_PATTERNS = [
@@ -783,8 +917,8 @@ async function loadJobs(offset = 0, sGen = sessionGen) {
     const q = $("job-search").value.trim(), loc = $("job-location").value;
     if (q) params.set("q", q);
     if (loc) params.set("location", loc);
-    const endpoint = `${token ? "/jobs" : "/public/jobs"}?${params.toString()}`;
-    const data = token ? await api(endpoint, {}, reqCtrl?.signal, sGen) : await publicGet(endpoint, reqCtrl?.signal, sGen);
+    const endpoint = `${isAuthed() ? "/jobs" : "/public/jobs"}?${params.toString()}`;
+    const data = isAuthed() ? await api(endpoint, {}, reqCtrl?.signal, sGen) : await publicGet(endpoint, reqCtrl?.signal, sGen);
     if (sGen !== sessionGen || seq !== jobSeq) return;
     jobsState = data;
     cacheJobs(data.items);
@@ -846,20 +980,28 @@ function selectCv(cvId, runAuto = true) {
 
 function resetAllSession() {
   sessionGen++; selGen++; jobSeq++;
-  token = ""; user = null; documents = []; selectedCvId = null; pendingUpload = null;
+  token = ""; csrfToken = ""; authMode = ""; user = null; documents = []; selectedCvId = null;
+  pendingUpload = null; pendingCatalogConfirm = null;
   for (const u of cvPdfUrls.values()) URL.revokeObjectURL(u);
   cvPdfUrls.clear();
   drafts.clear(); profileOverrides.clear(); jobCache.clear(); appliedJobs.clear();
   setAuthError(""); setAuthError("", $("home-auth-error")); invalidateConfirm(); abortActive();
-  for (const fid of ["upload-form", "edit-cv-form", "replace-pdf-form", "document-form", "question-form", "job-version-form"]) if ($(fid)) $(fid).reset();
+  for (const fid of [
+    "upload-form", "edit-cv-form", "replace-pdf-form", "document-form", "question-form",
+    "job-version-form", "home-login-form", "home-register-form", "home-token-form",
+    "modal-login-form", "modal-register-form", "change-password-form",
+  ]) if ($(fid)) $(fid).reset();
   if (window.CK08Reviewer?.reset) window.CK08Reviewer.reset();
   else if ($("reviewer-jobs-list")) $("reviewer-jobs-list").replaceChildren();
   if (window.CK08Admin?.reset) window.CK08Admin.reset();
   else if ($("admin-jobs-list")) $("admin-jobs-list").replaceChildren();
   clearProfile(); clearRec();
-  $("token").value = ""; if ($("home-token")) $("home-token").value = "";
+  if ($("token")) $("token").value = "";
+  if ($("home-token")) $("home-token").value = "";
   $("identity").textContent = "Chưa đăng nhập";
   $("open-auth").hidden = false; $("logout").hidden = true;
+  if ($("student-drafts-wrap")) $("student-drafts-wrap").hidden = true;
+  if ($("student-surveys-wrap")) $("student-surveys-wrap").hidden = true;
   syncAuthBoxes();
   syncRoleVisibility();
   $("chart-wrap").hidden = true;
@@ -898,11 +1040,105 @@ async function withBusy(btn, fn) {
 
 function docTitle(id) { return documents.find((d) => d.id === id)?.title || `#${id}`; }
 
-$("open-auth").onclick = () => { setAuthError(""); $("auth-dialog").showModal(); $("token").focus(); };
+function switchAuthTab(prefix, mode) {
+  const isReg = mode === "register";
+  const loginForm = $(`${prefix}-login-form`), regForm = $(`${prefix}-register-form`);
+  const tLogin = $(`${prefix}-tab-login`), tReg = $(`${prefix}-tab-register`);
+  if (loginForm) loginForm.hidden = isReg;
+  if (regForm) regForm.hidden = !isReg;
+  if (tLogin) { tLogin.classList.toggle("active", !isReg); tLogin.setAttribute("aria-pressed", String(!isReg)); }
+  if (tReg) { tReg.classList.toggle("active", isReg); tReg.setAttribute("aria-pressed", String(isReg)); }
+}
+
+if ($("home-tab-login")) $("home-tab-login").onclick = () => { setAuthError("", $("home-auth-error")); switchAuthTab("home", "login"); };
+if ($("home-tab-register")) $("home-tab-register").onclick = () => { setAuthError("", $("home-auth-error")); switchAuthTab("home", "register"); };
+if ($("modal-tab-login")) $("modal-tab-login").onclick = () => { setAuthError(""); switchAuthTab("modal", "login"); };
+if ($("modal-tab-register")) $("modal-tab-register").onclick = () => { setAuthError(""); switchAuthTab("modal", "register"); };
+
+$("open-auth").onclick = () => { setAuthError(""); switchAuthTab("modal", "login"); $("auth-dialog").showModal(); $("modal-username")?.focus(); };
 $("close-auth").onclick = () => { setAuthError(""); $("auth-dialog").close(); };
+if ($("close-auth-reg")) $("close-auth-reg").onclick = () => { setAuthError(""); $("auth-dialog").close(); };
+if ($("open-change-password")) $("open-change-password").onclick = () => {
+  setAuthError("", $("chg-pw-error"));
+  $("change-password-form")?.reset();
+  $("change-password-dialog")?.showModal();
+  $("chg-current")?.focus();
+};
+if ($("close-change-password")) $("close-change-password").onclick = () => $("change-password-dialog")?.close();
+
 $("token").addEventListener("input", () => setAuthError(""));
 if ($("home-token")) $("home-token").addEventListener("input", () => setAuthError("", $("home-auth-error")));
-$("logout").onclick = () => { resetAllSession(); loadJobs(0, sessionGen); setStatus("Đã đăng xuất."); };
+$("logout").onclick = async () => {
+  if (authMode === "cookie") {
+    try { await postJson("/auth/logout", {}); } catch { /* ignore */ }
+  }
+  resetAllSession();
+  loadJobs(0, sessionGen);
+  setStatus("Đã đăng xuất.");
+};
+
+async function completeLoginSession(me, keepUpload, sGen, navigateByRole = true) {
+  user = me;
+  if ($("token")) $("token").value = "";
+  if ($("home-token")) $("home-token").value = "";
+  setAuthError(""); setAuthError("", $("home-auth-error"));
+  if ($("auth-dialog").open) $("auth-dialog").close();
+  const labelName = user.username ? `${user.username} · ` : `#${user.id} · `;
+  $("identity").textContent = `${labelName}${ROLE_LABELS[user.role] || user.role}`;
+  $("open-auth").hidden = true; $("logout").hidden = false;
+  syncAuthBoxes();
+  syncRoleVisibility();
+  await Promise.all([refreshDocuments(null, sGen), loadJobs(0, sGen), refreshAppliedJobs(sGen)]);
+  if (sGen !== sessionGen) return;
+  if (user.role === "reviewer") {
+    setStatus("");
+    if (navigateByRole) navigateTo("ho-so");
+    else refreshRoleWorkspace(sGen);
+  } else if (user.role === "admin") {
+    setStatus("");
+    if (navigateByRole) navigateTo("don-ung-tuyen");
+    else refreshRoleWorkspace(sGen);
+  } else if (keepUpload && user.role === "student") {
+    await performUpload(keepUpload.file, keepUpload.title, keepUpload.text, sGen);
+  } else if (selectedCvId && user.role === "student") {
+    setStatus("");
+    await analyzeAndRecommend(selectedCvId, sGen, selGen);
+  } else {
+    setStatus("");
+  }
+}
+
+function handlePasswordAuth(e, endpoint, payloadFn, errorEl) {
+  e.preventDefault();
+  const btn = e.submitter, myAuth = ++authSeq;
+  if (btn) btn.disabled = true;
+  setAuthError("", errorEl);
+  (async () => {
+    const payload = payloadFn();
+    const keepUpload = pendingUpload;
+    resetAllSession();
+    const sGen = sessionGen;
+    try {
+      const res = await fetch("/api/v1" + endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload),
+      });
+      if (sGen !== sessionGen) return;
+      const data = await res.json();
+      if (!res.ok) throw new Error(MESSAGES[data.error?.code] || data.error?.message || "Đăng nhập thất bại.");
+      authMode = "cookie";
+      csrfToken = data.csrf_token || "";
+      await completeLoginSession(data.user, keepUpload, sGen, true);
+    } catch (err) {
+      if (sGen !== sessionGen) return;
+      resetAllSession();
+      loadJobs(0, sessionGen);
+      if (!err.stale && err.name !== "AbortError") setAuthError(err.message, errorEl);
+    } finally { if (btn && myAuth === authSeq) btn.disabled = false; }
+  })();
+}
 
 function handleLoginSubmit(e, inputEl, errorEl, isModal) {
   e.preventDefault();
@@ -915,33 +1151,11 @@ function handleLoginSubmit(e, inputEl, errorEl, isModal) {
     resetAllSession();
     const sGen = sessionGen;
     token = candidate;
+    authMode = "bearer";
     try {
       const me = await api("/me", {}, reqCtrl?.signal, sGen);
       if (sGen !== sessionGen) return;
-      user = me;
-      $("token").value = ""; if ($("home-token")) $("home-token").value = "";
-      setAuthError(""); setAuthError("", $("home-auth-error"));
-      if ($("auth-dialog").open) $("auth-dialog").close();
-      $("identity").textContent = `#${user.id} · ${ROLE_LABELS[user.role] || user.role}`;
-      $("open-auth").hidden = true; $("logout").hidden = false;
-      syncAuthBoxes();
-      syncRoleVisibility();
-      await Promise.all([refreshDocuments(null, sGen), loadJobs(0, sGen), refreshAppliedJobs(sGen)]);
-      if (sGen !== sessionGen) return;
-      if (user.role === "reviewer") {
-        setStatus("");
-        navigateTo("ho-so");
-      } else if (user.role === "admin") {
-        setStatus("");
-        navigateTo("don-ung-tuyen");
-      } else if (keepUpload && user.role === "student") {
-        await performUpload(keepUpload.file, keepUpload.title, keepUpload.text, sGen);
-      } else if (selectedCvId && user.role === "student") {
-        setStatus("");
-        await analyzeAndRecommend(selectedCvId, sGen, selGen);
-      } else {
-        setStatus("");
-      }
+      await completeLoginSession(me, keepUpload, sGen, true);
     } catch (err) {
       if (sGen !== sessionGen) return;
       resetAllSession();
@@ -954,8 +1168,55 @@ function handleLoginSubmit(e, inputEl, errorEl, isModal) {
   })();
 }
 
+async function restoreSessionOnBoot() {
+  const sGen = sessionGen;
+  try {
+    const res = await fetch("/api/v1/auth/session", { credentials: "same-origin" });
+    if (!res.ok || sGen !== sessionGen) return false;
+    const data = await res.json();
+    if (!data?.authenticated || !data.user || sGen !== sessionGen) return false;
+    authMode = "cookie";
+    csrfToken = data.csrf_token || "";
+    await completeLoginSession(data.user, null, sGen, false);
+    renderView();
+    return true;
+  } catch { return false; }
+}
+
 $("connect-form").addEventListener("submit", (e) => handleLoginSubmit(e, $("token"), $("auth-error"), true));
-if ($("home-login-form")) $("home-login-form").addEventListener("submit", (e) => handleLoginSubmit(e, $("home-token"), $("home-auth-error"), false));
+if ($("home-token-form")) $("home-token-form").addEventListener("submit", (e) => handleLoginSubmit(e, $("home-token"), $("home-auth-error"), false));
+if ($("home-login-form")) $("home-login-form").addEventListener("submit", (e) => handlePasswordAuth(
+  e, "/auth/login", () => ({ username: $("home-username").value.trim(), password: $("home-password").value }), $("home-auth-error")
+));
+if ($("home-register-form")) $("home-register-form").addEventListener("submit", (e) => handlePasswordAuth(
+  e, "/auth/register", () => ({ username: $("home-reg-username").value.trim(), password: $("home-reg-password").value, role: $("home-reg-role").value }), $("home-auth-error")
+));
+if ($("modal-login-form")) $("modal-login-form").addEventListener("submit", (e) => handlePasswordAuth(
+  e, "/auth/login", () => ({ username: $("modal-username").value.trim(), password: $("modal-password").value }), $("auth-error")
+));
+if ($("modal-register-form")) $("modal-register-form").addEventListener("submit", (e) => handlePasswordAuth(
+  e, "/auth/register", () => ({ username: $("modal-reg-username").value.trim(), password: $("modal-reg-password").value, role: $("modal-reg-role").value }), $("auth-error")
+));
+if ($("change-password-form")) $("change-password-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  setAuthError("", $("chg-pw-error"));
+  withBusy(e.submitter, async (sGen) => {
+    try {
+      const res = await postJson("/auth/change-password", {
+        current_password: $("chg-current").value,
+        new_password: $("chg-new").value,
+        confirm_password: $("chg-confirm").value,
+      }, undefined, sGen);
+      if (sGen !== sessionGen) return;
+      csrfToken = res.csrf_token || csrfToken;
+      $("change-password-form").reset();
+      $("change-password-dialog").close();
+      setStatus("Đã đổi mật khẩu và đăng xuất các phiên khác.");
+    } catch (err) {
+      if (!err.stale && sGen === sessionGen) setAuthError(err.message, $("chg-pw-error"));
+    }
+  });
+});
 
 $("upload-pdf").addEventListener("change", () => {
   const f = $("upload-pdf").files[0];
@@ -968,11 +1229,11 @@ $("upload-form").addEventListener("submit", (e) => {
   const title = $("upload-title").value.trim();
   const text = $("upload-text").value.trim();
   if (!file && !text) { setStatus("Hãy chọn tệp PDF hoặc dán nội dung CV."); return; }
-  if (!token) {
+  if (!isAuthed()) {
     pendingUpload = { file, title, text };
     $("pending-file-note").textContent = file ? `Đã giữ tệp "${file.name}" — đăng nhập để tự động tải lên.` : "Đã giữ nội dung CV — đăng nhập để tiếp tục.";
     $("pending-file-note").hidden = false;
-    $("auth-dialog").showModal(); $("token").focus();
+    $("auth-dialog").showModal(); $("modal-username")?.focus();
     return;
   }
   withBusy(e.submitter, (sGen) => performUpload(file, title, text, sGen));
@@ -1156,38 +1417,68 @@ $("confirm-write").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
   setStatus("Đã lưu đơn ứng tuyển.");
 });
 
-$("close-job-modal").onclick = () => $("job-detail-dialog").close();
-$("job-confirm-cancel").onclick = () => { $("job-modal-confirm").hidden = true; };
+$("close-job-modal").onclick = () => { pendingCatalogConfirm = null; $("job-detail-dialog").close(); };
+$("job-confirm-cancel").onclick = () => { pendingCatalogConfirm = null; $("job-modal-confirm").hidden = true; };
 $("job-modal-cv").onchange = () => {
+  pendingCatalogConfirm = null;
   $("job-modal-confirm").hidden = true;
   $("job-modal-feedback").textContent = "";
   syncJobModalApplyBtn();
 };
-$("job-apply-trigger").onclick = () => {
-  if (!token) { $("job-detail-dialog").close(); $("auth-dialog").showModal(); $("token").focus(); return; }
+$("job-apply-trigger").onclick = (e) => {
+  if (!isAuthed()) { $("job-detail-dialog").close(); $("auth-dialog").showModal(); $("modal-username")?.focus(); return; }
   const cv = selectedModalCv();
   if (!cv) { $("job-detail-dialog").close(); location.hash = "#ho-so"; return; }
   if (!activeModalJob) return;
-  $("job-modal-confirm-text").textContent = `Xác nhận gửi CV "${cv.title}" (v${cv.version}) cho vị trí "${activeModalJob.title}" tại ${activeModalJob.employer}?`;
-  $("job-modal-confirm").hidden = false;
-  $("job-confirm-send").focus();
+  withBusy(e.currentTarget, async (sGen) => {
+    const prep = await postJson(`/jobs/${encodeURIComponent(activeModalJob.job_id)}/confirmations`,
+      { cv_id: cv.id, job_version: activeModalJob.version }, reqCtrl?.signal, sGen);
+    if (sGen !== sessionGen) return;
+    pendingCatalogConfirm = prep;
+    const p = prep.parameters;
+    $("job-modal-confirm-text").textContent = `Xác nhận gửi CV "${p.cv_title}" (v${p.cv_version}) cho vị trí "${p.job_title}" (v${p.job_version}) tại ${p.employer}? (Hiệu lực 5 phút, dùng một lần)`;
+    $("job-modal-confirm").hidden = false;
+    $("job-confirm-send").focus();
+  });
 };
 $("job-confirm-send").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
+  if (!pendingCatalogConfirm || !activeModalJob) { $("job-modal-feedback").textContent = "Vui lòng nhấn Ứng tuyển để tạo mã xác nhận mới."; return; }
+  const p = pendingCatalogConfirm.parameters;
+  try {
+    const saved = await postJson(`/jobs/${encodeURIComponent(p.job_id)}/apply`, {
+      cv_id: p.cv_id, job_version: p.job_version, confirmation_token: pendingCatalogConfirm.confirmation_token,
+    }, reqCtrl?.signal, sGen);
+    if (sGen !== sessionGen) return;
+    pendingCatalogConfirm = null;
+    $("job-modal-confirm").hidden = true;
+    appliedJobs.add(jobKey(saved.job_id, saved.job_version));
+    $("job-apply-trigger").disabled = true;
+    $("job-apply-trigger").textContent = "Đã ứng tuyển ✓";
+    $("job-modal-feedback").textContent = `Đã gửi CV "${saved.cv_title}" (v${saved.cv_version}) tới ${saved.employer}.`;
+    renderCatalog();
+    loadStudentDrafts(sGen);
+  } catch (err) {
+    if (sGen === sessionGen && !err.stale) {
+      pendingCatalogConfirm = null;
+      $("job-modal-confirm").hidden = true;
+      $("job-modal-feedback").textContent = err.message;
+    }
+    throw err;
+  }
+});
+if ($("job-save-draft")) $("job-save-draft").onclick = (e) => withBusy(e.currentTarget, async (sGen) => {
   const cv = selectedModalCv();
-  if (!cv || !activeModalJob) return;
-  const saved = await postJson(`/jobs/${encodeURIComponent(activeModalJob.job_id)}/apply`,
-    { cv_id: cv.id, job_version: activeModalJob.version }, reqCtrl?.signal, sGen);
+  if (!cv || !activeModalJob) { setStatus("Hãy chọn CV trước khi lưu nháp."); return; }
+  await postJson("/application-drafts", {
+    job_id: activeModalJob.job_id, job_version: activeModalJob.version, cv_id: cv.id, note: "",
+  }, undefined, sGen);
   if (sGen !== sessionGen) return;
-  $("job-modal-confirm").hidden = true;
-  appliedJobs.add(jobKey(saved.job_id, saved.job_version));
-  $("job-apply-trigger").disabled = true;
-  $("job-apply-trigger").textContent = "Đã ứng tuyển ✓";
-  $("job-modal-feedback").textContent = `Đã gửi CV "${saved.cv_title}" (v${saved.cv_version}) tới ${saved.employer}.`;
-  renderCatalog();
+  $("job-modal-feedback").textContent = `Đã lưu bản nháp đơn cho "${activeModalJob.title}" (chưa gửi tới nhà tuyển dụng).`;
+  loadStudentDrafts(sGen);
 });
 
 async function loadApplications(sGen = sessionGen) {
-  if (!token) return;
+  if (!isAuthed()) return;
   try {
     const [legacy, catalog] = await Promise.all([
       api("/applications", {}, undefined, sGen),
@@ -1251,7 +1542,7 @@ async function loadApplications(sGen = sessionGen) {
 }
 
 async function loadManagedJobs(sGen = sessionGen) {
-  if (!token || !user || (user.role !== "reviewer" && user.role !== "admin")) return;
+  if (!isAuthed() || !user || (user.role !== "reviewer" && user.role !== "admin")) return;
   try {
     const data = await api("/job-versions?limit=100", {}, undefined, sGen);
     if (sGen !== sessionGen) return;
@@ -1316,7 +1607,7 @@ window.CK08Bridge = {
   formatPay,
   renderCvTextInto,
   loadJobs,
-  getSession: () => ({ token, user, sessionGen }),
+  getSession: () => ({ token, csrfToken, authMode, user, sessionGen, isAuthed: isAuthed() }),
   APP_STATUS,
   JOB_STATE,
 };
@@ -1372,4 +1663,4 @@ window.addEventListener("beforeunload", (e) => {
 window.addEventListener("hashchange", renderView);
 renderView();
 syncAuthBoxes();
-loadJobs(0, sessionGen);
+restoreSessionOnBoot().then((restored) => { if (!restored) loadJobs(0, sessionGen); });

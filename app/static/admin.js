@@ -1,12 +1,13 @@
 "use strict";
 
 (() => {
-  const PENDING_STATES = new Set(["held_for_review", "pending_approval", "pending_screening"]);
-  const PENDING_ORDER = { held_for_review: 0, pending_approval: 1, pending_screening: 2 };
+  const PENDING_STATES = new Set(["held_for_review", "pending_approval", "pending_screening", "needs_info"]);
+  const PENDING_ORDER = { held_for_review: 0, pending_approval: 1, needs_info: 2, pending_screening: 3 };
   const TABS = [
     { key: "pending", label: "Cần xử lý" },
     { key: "all", label: "Tất cả" },
     { key: "approved", label: "Đã duyệt đăng" },
+    { key: "needs_info", label: "Cần bổ sung" },
     { key: "rejected", label: "Đã từ chối" },
   ];
   const JOB_TYPE_LABELS = {
@@ -40,7 +41,7 @@
   function isCurrentAdmin(sGen) {
     if (!bridge) return false;
     const sess = bridge.getSession();
-    return Boolean(sess && sess.token && sess.user && sess.user.role === "admin" && sGen === sess.sessionGen);
+    return Boolean(sess && (sess.isAuthed || sess.token) && sess.user && sess.user.role === "admin" && sGen === sess.sessionGen);
   }
 
   function formatDeadline(job) {
@@ -97,7 +98,7 @@
         activeTab = tab.key;
         updateTabState();
         const sess = bridge.getSession();
-        if (sess && sess.token && sess.user && sess.user.role === "admin") {
+        if (sess && (sess.isAuthed || sess.token) && sess.user && sess.user.role === "admin") {
           loadAdminJobs(sess.sessionGen);
         }
       });
@@ -118,7 +119,7 @@
       searchTimer = setTimeout(() => {
         searchTimer = null;
         const sess = bridge.getSession();
-        if (sess && sess.token && sess.user && sess.user.role === "admin") {
+        if (sess && (sess.isAuthed || sess.token) && sess.user && sess.user.role === "admin") {
           loadAdminJobs(sess.sessionGen);
         }
       }, 250);
@@ -327,13 +328,38 @@
     if (j.state !== "approved") {
       const approveBtn = bridge.el("button", "Duyệt đăng", "btn primary");
       approveBtn.type = "button";
-      approveBtn.addEventListener("click", (ev) => submitDecision("approved", ev));
+      if (j.state === "pending_screening" || j.state === "rejected" || j.state === "needs_info") {
+        approveBtn.disabled = true;
+        approveBtn.title = j.state === "pending_screening"
+          ? "Tin chưa qua sàng lọc M9"
+          : "Cần nhà tuyển dụng nộp phiên bản mới";
+      }
+      approveBtn.addEventListener("click", (ev) => {
+        if (j.state === "held_for_review" && !noteInput.value.trim()) {
+          bridge.setStatus("Tin bị M9 giữ rà soát cần ghi rõ lý do xác nhận báo nhầm trước khi duyệt.");
+          noteInput.focus();
+          return;
+        }
+        submitDecision("approved", ev);
+      });
+
+      const infoBtn = bridge.el("button", "Yêu cầu bổ sung", "btn secondary");
+      infoBtn.type = "button";
+      if (j.state === "rejected") infoBtn.disabled = true;
+      infoBtn.addEventListener("click", (ev) => {
+        if (!noteInput.value.trim()) {
+          bridge.setStatus("Vui lòng nhập nội dung yêu cầu nhà tuyển dụng bổ sung.");
+          noteInput.focus();
+          return;
+        }
+        submitDecision("needs_info", ev);
+      });
 
       const rejectBtn = bridge.el("button", "Từ chối", "btn secondary");
       rejectBtn.type = "button";
       rejectBtn.addEventListener("click", (ev) => submitDecision("rejected", ev));
 
-      actionWrap.append(approveBtn, rejectBtn);
+      actionWrap.append(approveBtn, infoBtn, rejectBtn);
     } else {
       const takedownBtn = bridge.el("button", "Gỡ / Từ chối", "btn secondary");
       takedownBtn.type = "button";
@@ -356,8 +382,8 @@
     const seq = ++jobsSeq;
     const params = new URLSearchParams({ limit: "100" });
     if (activeTab === "pending") {
-      params.set("state", "held_for_review,pending_approval,pending_screening");
-    } else if (activeTab === "approved" || activeTab === "rejected") {
+      params.set("state", "held_for_review,pending_approval,pending_screening,needs_info");
+    } else if (activeTab === "approved" || activeTab === "rejected" || activeTab === "needs_info") {
       params.set("state", activeTab);
     }
     if (searchQuery) {
@@ -523,12 +549,115 @@
     }
   }
 
+  async function loadSurveys(sGen) {
+    if (!isCurrentAdmin(sGen)) return;
+    const host = bridge.$("admin-surveys-section");
+    if (!host) return;
+    try {
+      const data = await bridge.api("/survey-rounds?limit=20", {}, undefined, sGen);
+      if (!isCurrentAdmin(sGen)) return;
+      host.replaceChildren();
+      host.append(bridge.el("h3", "Khảo sát tình hình việc làm (UR04)"));
+
+      const form = bridge.el("form", null, "inline-row");
+      const mkField = (id, ph, val = "") => {
+        const inp = bridge.el("input");
+        inp.id = id; inp.placeholder = ph; inp.value = val; inp.setAttribute("aria-label", ph);
+        return inp;
+      };
+      const fCode = mkField("sr-code", "Mã đợt (vd: KS-2026-Q4)");
+      const fTitle = mkField("sr-title", "Tên đợt khảo sát");
+      const fCohort = mkField("sr-cohort", "Khóa (vd: K2026)");
+      const fIds = mkField("sr-student-ids", "ID sinh viên (vd: 1,2)");
+      const createBtn = bridge.el("button", "Tạo đợt khảo sát", "btn primary");
+      createBtn.type = "submit";
+      form.append(fCode, fTitle, fCohort, fIds, createBtn);
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const ids = fIds.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0);
+        bridge.withBusy(createBtn, async (sg) => {
+          await bridge.postJson("/survey-rounds", {
+            code: fCode.value.trim(), title: fTitle.value.trim(), cohort: fCohort.value.trim() || "K2026",
+            snapshot_date: new Date().toISOString().slice(0, 10),
+            deadline_at: Math.floor(Date.now() / 1000) + 14 * 86400,
+            timezone: "Asia/Ho_Chi_Minh", student_ids: ids,
+          }, undefined, sg);
+          if (!isCurrentAdmin(sg)) return;
+          bridge.setStatus("Đã tạo đợt khảo sát mới.");
+          await loadSurveys(sg);
+        });
+      });
+      host.append(form);
+
+      const list = bridge.el("div", null, "card-list");
+      const items = data.items || [];
+      if (!items.length) {
+        list.append(bridge.el("p", "Chưa có đợt khảo sát việc làm nào.", "muted"));
+      }
+      for (const r of items) {
+        const card = bridge.el("article", null, "job-card");
+        const head = bridge.el("div", null, "job-card-head");
+        const info = bridge.el("div");
+        info.append(
+          bridge.el("h3", `${r.title} (${r.code})`),
+          bridge.el("p", `Khóa: ${r.cohort} · Mốc: ${r.snapshot_date}`, "muted"),
+        );
+        head.append(info, bridge.el("span", r.status === "open" ? "Đang mở" : "Đã đóng", r.status === "open" ? "badge ok" : "badge"));
+        card.append(head);
+
+        const repBox = bridge.el("div", null, "stack");
+        const actions = bridge.el("div", null, "actions");
+        const viewBtn = bridge.el("button", "Xem báo cáo UR04", "btn secondary");
+        viewBtn.type = "button";
+        viewBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
+          const rep = await bridge.api(`/survey-rounds/${r.id}/report`, {}, undefined, sg);
+          if (!isCurrentAdmin(sg)) return;
+          repBox.replaceChildren();
+          const grid = bridge.el("div", null, "kpi-grid");
+          grid.append(
+            makeKpiCard("Tỷ lệ việc làm", rep.employment_rate_display, `Có việc: ${rep.employed_count} / Xác định: ${rep.valid_determined_count}`),
+            makeKpiCard("Tỷ lệ phản hồi hợp lệ", rep.valid_response_rate_display, `Xác định: ${rep.valid_determined_count} / Đối tượng: ${rep.eligible_count}`),
+            makeKpiCard("Chưa rõ / Chưa phản hồi", `${rep.unknown_count} / ${rep.non_responder_count}`, `Chỉ gửi muộn: ${rep.late_only_count}`),
+          );
+          repBox.append(grid);
+        });
+        actions.append(viewBtn);
+        const csvBtn = bridge.el("button", "Tải CSV ẩn danh", "btn secondary");
+        csvBtn.type = "button";
+        csvBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
+          const sess = bridge.getSession();
+          const headers = sess.token ? { Authorization: "Bearer " + sess.token } : {};
+          const res = await fetch(`/api/v1/survey-rounds/${r.id}/report.csv`, { credentials: "same-origin", headers });
+          if (!res.ok || !isCurrentAdmin(sg)) return;
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = bridge.el("a");
+          a.href = url; a.download = `${r.code}-ur04.csv`; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        actions.append(csvBtn);
+        if (r.status === "open") {
+          const closeBtn = bridge.el("button", "Đóng đợt", "btn ghost");
+          closeBtn.type = "button";
+          closeBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
+            await bridge.postJson(`/survey-rounds/${r.id}/close`, {}, undefined, sg);
+            if (isCurrentAdmin(sg)) await loadSurveys(sg);
+          });
+          actions.append(closeBtn);
+        }
+        card.append(actions, repBox);
+        list.append(card);
+      }
+      host.append(list);
+    } catch { /* ignore */ }
+  }
+
   async function refresh(sGen) {
     if (!bridge) return;
     const gen = sGen === undefined ? bridge.getSession().sessionGen : sGen;
     if (!isCurrentAdmin(gen)) return;
     ensureWorkspace();
-    await Promise.all([loadOverview(gen), loadAdminJobs(gen)]);
+    await Promise.all([loadOverview(gen), loadAdminJobs(gen), loadSurveys(gen)]);
   }
 
   function reset() {
@@ -551,6 +680,8 @@
     if (!bridge) return;
     const ws = bridge.$("admin-workspace");
     if (ws) ws.replaceChildren();
+    const surv = bridge.$("admin-surveys-section");
+    if (surv) surv.replaceChildren();
     const list = bridge.$("admin-jobs-list");
     if (list) list.replaceChildren();
     const res = bridge.$("admin-result");
