@@ -14,11 +14,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.auth import register_auth
 from app.ck08_jobs import register_job_versions
 from app.ck08_recommendations import register_recommendations
-from app.cv_portal import ensure_job_applications_table, register_cv_portal
+from app.cv_portal import (
+    ApplicationDraftToolInput, create_application_draft,
+    ensure_job_applications_table, register_cv_portal,
+)
 from app.db import connect, initialize
 from app.pdf_import import extract_pdf_text
+from app.surveys import register_surveys
 from app.models import (
     AnswerInput, AnswerOut, ApplicationInput, ApplicationList, ApplicationOut,
     AuditList, ConfirmationOut, DocumentInput, DocumentList, DocumentOut,
@@ -43,13 +48,18 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
                   responses={code: {"model": ErrorOut} for code in (401, 403, 404, 409, 413, 415, 422, 500, 502, 503)})
     api.state.ai = ai
     api.state.database_path = str(database_path)
-    api.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
-                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+    )
     bearer = HTTPBearer(auto_error=False)
 
     def current_user(request: Request,
                      credential: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-        user = authenticate(database_path, credential, clock())
+        user = authenticate(database_path, credential, clock(), request=request)
         request.state.actor = user["id"]
         return user
 
@@ -107,11 +117,13 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
 
     @api.get("/api/v1/me", response_model=UserOut, tags=["Identity"])
     def me(user: User):
-        return user
+        return {"id": user["id"], "role": user["role"], "username": user.get("username")}
 
+    register_auth(api, database_path, User, clock)
     register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold)
     register_job_versions(api, database_path, User, clock, screening, screening_threshold)
     register_cv_portal(api, database_path, User, clock)
+    register_surveys(api, database_path, User, clock)
 
     recommendation_samples = json.loads(
         (Path(__file__).parent / "recommendation_samples.json").read_text(encoding="utf-8")
@@ -125,8 +137,18 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
         """Chỉ đọc kết quả gợi ý mẫu tổng hợp; chưa gọi mô hình."""
         return recommendation_samples[scenario]
 
+    def _check_doc_permission(kind: str, user: dict):
+        if kind == "cv":
+            require_role(user, "student")
+        elif kind == "jd":
+            require_role(user, "reviewer", "admin")
+        else:  # kind == "source": trusted regulation source (OD-10)
+            if user["role"] == "admin" or (user["role"] == "reviewer" and user.get("trusted_curator", True)):
+                return
+            fail(403, "FORBIDDEN", "Tài khoản nhà tuyển dụng tự đăng ký không có quyền xuất bản tài liệu quy chế nguồn.")
+
     def insert_document(body, user):
-        require_role(user, "student" if body.kind == "cv" else "reviewer")
+        _check_doc_permission(body.kind, user)
         text = body.text.replace("\r\n", "\n").replace("\r", "\n")
         with connect(database_path) as db:
             cursor = db.execute("INSERT INTO documents(owner_id,kind,title,text) VALUES(?,?,?,?)",
@@ -140,7 +162,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
     @api.post("/api/v1/documents/import", response_model=DocumentOut, status_code=201, tags=["Documents"])
     def import_pdf(user: User, kind: Annotated[Literal["cv", "jd", "source"], Form()],
                    title: Annotated[str, Form(min_length=1, max_length=200)], file: Annotated[UploadFile, File()]):
-        require_role(user, "student" if kind == "cv" else "reviewer")
+        _check_doc_permission(kind, user)
         text = extract_pdf_text(file)
         return insert_document(DocumentInput(kind=kind, title=title, text=text), user)
 
@@ -183,9 +205,12 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
             rows = db.execute("SELECT a.*" + query + " ORDER BY a.id LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
         return {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
 
-    @api.post("/api/v1/tools/execute", response_model=DocumentOut | ApplicationOut, tags=["Tools"])
+    @api.post("/api/v1/tools/execute", response_model=DocumentOut | ApplicationOut | dict, tags=["Tools"])
     def run_tool(body: ToolInput, user: User, request: Request):
         request.state.tool_name = body.name
+        if body.name == "create_application_draft":
+            args = ApplicationDraftToolInput.model_validate(body.arguments)
+            return create_application_draft(database_path, user, clock, args, require_confirmation=True)
         if body.name == "create_application":
             args = ApplicationInput.model_validate(body.arguments)
             return create_application(database_path, args, user, clock)
@@ -281,7 +306,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
         users_by_role = {"student": 0, "reviewer": 0, "admin": 0}
         jobs_by_state = {
             "pending_screening": 0, "held_for_review": 0, "pending_approval": 0,
-            "approved": 0, "rejected": 0,
+            "needs_info": 0, "approved": 0, "rejected": 0,
         }
         applications_by_status = {"submitted": 0, "reviewing": 0, "shortlisted": 0, "rejected": 0}
         with connect(database_path) as db:
@@ -290,11 +315,12 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
                 users_by_role[row["role"]] = row["c"]
             for row in db.execute("SELECT state, COUNT(*) AS c FROM job_versions GROUP BY state"):
                 jobs_by_state[row["state"]] = row["c"]
-            for row in db.execute("SELECT status, COUNT(*) AS c FROM job_applications GROUP BY status"):
+            for row in db.execute("SELECT status, COUNT(*) AS c FROM job_applications WHERE superseded=0 GROUP BY status"):
                 applications_by_status[row["status"]] = row["c"]
             docs = {r["kind"]: r["c"] for r in db.execute("SELECT kind, COUNT(*) AS c FROM documents GROUP BY kind")}
             legacy_apps = db.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
             audit_count = db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+            survey_rounds = db.execute("SELECT COUNT(*) FROM survey_rounds").fetchone()[0]
         return {
             "users_by_role": users_by_role,
             "jobs_by_state": jobs_by_state,
@@ -304,6 +330,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
             "source_doc_count": docs.get("source", 0),
             "total_applications": sum(applications_by_status.values()) + legacy_apps,
             "audit_count": audit_count,
+            "survey_rounds": survey_rounds,
         }
 
     return api

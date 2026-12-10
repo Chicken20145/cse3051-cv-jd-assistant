@@ -3,11 +3,12 @@ import json
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Query
-from pydantic import AwareDatetime, Field, field_validator, model_validator
+from fastapi import FastAPI, File, Query, UploadFile
+from pydantic import AwareDatetime, Field, ValidationError, field_validator, model_validator
 
 from app.db import connect
 from app.models import StrictModel, Title
+from app.pdf_import import extract_pdf_text
 from app.security import fail, require_role
 
 
@@ -101,7 +102,7 @@ class JobSubmission(StrictModel):
 
 
 class JobDecisionInput(StrictModel):
-    decision: Literal["approved", "rejected"]
+    decision: Literal["approved", "rejected", "needs_info"]
     reason: Annotated[str, Field(max_length=300)] | None = None
 
     @field_validator("reason", mode="after")
@@ -113,14 +114,19 @@ class JobDecisionInput(StrictModel):
         return cleaned or None
 
 
+class JobDraftInput(StrictModel):
+    job_id: JobId
+    payload: dict
+
+
 def current_jobs(db, now):
     rows = db.execute("""
         SELECT j.job_id, j.version, j.data_json
         FROM job_versions j
-        JOIN (SELECT job_id, MAX(version) AS version FROM job_versions
-              WHERE state='approved' GROUP BY job_id) active
-          ON active.job_id=j.job_id AND active.version=j.version
-        WHERE j.expires_at>? ORDER BY j.job_id
+        JOIN job_publications p
+          ON p.job_id=j.job_id AND p.active_version=j.version
+        WHERE p.status='published' AND j.state='approved' AND j.expires_at>?
+        ORDER BY j.job_id
     """, (now,))
     return [{**json.loads(row["data_json"]), "job_id": row["job_id"], "version": row["version"],
              "approved": True, "published": True} for row in rows]
@@ -140,6 +146,9 @@ def seed_jobs(db, now):
         db.execute("""INSERT OR IGNORE INTO job_versions
                       (job_id,version,owner_id,expires_at,state,data_json)
                       VALUES(?,1,3,?,'approved',?)""", (job_id, expires.timestamp(), job.model_dump_json()))
+        db.execute("""INSERT OR IGNORE INTO job_publications
+                      (job_id,active_version,status,updated_at,updated_by)
+                      VALUES(?,1,'published',?,NULL)""", (job_id, now))
 
 
 def screen_version(path, job, screen, threshold):
@@ -230,35 +239,76 @@ def register_job_versions(api: FastAPI, path, User, clock, screen, threshold):
     @api.post("/api/v1/job-versions/{job_id}/{version}/decision", tags=["Recruitment"])
     def decide_job_version(job_id: JobId, version: int, body: JobDecisionInput, user: User):
         require_role(user, "admin")
+        now = clock()
         with connect(path) as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT screening_json FROM job_versions WHERE job_id=? AND version=?",
+                "SELECT state, screening_json FROM job_versions WHERE job_id=? AND version=?",
                 (job_id, version),
             ).fetchone()
             if row is None:
                 fail(404, "NOT_FOUND", "Không tìm thấy phiên bản tin tuyển dụng.")
+            old_state = row["state"]
+            if body.decision == "approved":
+                if old_state == "pending_screening":
+                    fail(409, "SCREENING_REQUIRED", "Tin chưa qua sàng lọc M9 nên chưa thể duyệt công khai.")
+                if old_state == "held_for_review" and not body.reason:
+                    fail(409, "REASON_REQUIRED", "Tin bị M9 giữ rà soát cần ghi rõ lý do xác nhận báo nhầm trước khi duyệt.")
+                if old_state in ("rejected", "needs_info"):
+                    fail(409, "INVALID_STATE_TRANSITION", "Không thể duyệt trực tiếp phiên bản đã từ chối hoặc đang yêu cầu bổ sung; cần nộp phiên bản mới.")
+            elif body.decision == "needs_info":
+                if not body.reason:
+                    fail(409, "REASON_REQUIRED", "Cần nêu rõ nội dung yêu cầu nhà tuyển dụng bổ sung.")
+                if old_state in ("approved", "rejected"):
+                    fail(409, "INVALID_STATE_TRANSITION", "Không thể chuyển phiên bản đã kết thúc sang yêu cầu bổ sung.")
+
             screening = json.loads(row["screening_json"]) if row["screening_json"] else {}
             if not isinstance(screening, dict):
                 screening = {}
-            screening["admin_decision"] = {
+            decision_record = {
                 "decision": body.decision,
                 "reason": body.reason,
-                "decided_at": clock(),
+                "previous_state": old_state,
+                "decided_by": user["id"],
+                "decided_at": now,
             }
+            screening["admin_decision"] = decision_record
+            history = screening.get("decision_history")
+            if not isinstance(history, list):
+                history = []
+            history.append(decision_record)
+            screening["decision_history"] = history
+
             db.execute(
                 "UPDATE job_versions SET state=?, screening_json=? WHERE job_id=? AND version=?",
                 (body.decision, json.dumps(screening, ensure_ascii=False), job_id, version),
             )
+            if body.decision == "approved":
+                db.execute(
+                    """INSERT INTO job_publications(job_id, active_version, status, updated_at, updated_by)
+                       VALUES(?, ?, 'published', ?, ?)
+                       ON CONFLICT(job_id) DO UPDATE SET
+                         active_version=excluded.active_version,
+                         status='published',
+                         updated_at=excluded.updated_at,
+                         updated_by=excluded.updated_by""",
+                    (job_id, version, now, user["id"]),
+                )
+            elif body.decision == "rejected":
+                pub = db.execute(
+                    "SELECT active_version, status FROM job_publications WHERE job_id=?", (job_id,)
+                ).fetchone()
+                if pub is not None and pub["status"] == "published" and pub["active_version"] == version:
+                    db.execute(
+                        "UPDATE job_publications SET status='withdrawn', active_version=NULL, updated_at=?, updated_by=? WHERE job_id=?",
+                        (now, user["id"], job_id),
+                    )
         return {
             "job_id": job_id, "version": version, "state": body.decision,
             "published": body.decision == "approved", "reason": body.reason,
         }
 
-    @api.post("/api/v1/job-versions/{job_id}", response_model=JobSubmission,
-              status_code=201, tags=["Recruitment"])
-    def submit_job_version(job_id: JobId, body: JobInput, user: User):
-        require_role(user, "reviewer")
+    def _insert_and_screen_job(job_id: str, body: JobInput, user: dict):
         deadline = body.expires_at.timestamp()
         if deadline <= clock():
             fail(422, "INVALID_DEADLINE", "Hạn ứng tuyển phải nằm trong tương lai.")
@@ -277,3 +327,99 @@ def register_job_versions(api: FastAPI, path, User, clock, screen, threshold):
             job = {**body.model_dump(mode="json"), "job_id": job_id, "version": version}
             state = screen_version(path, job, screen, threshold)
         return {"job_id": job_id, "version": version, "state": state, "published": False}
+
+    @api.post("/api/v1/job-drafts", status_code=201, tags=["Recruitment"])
+    def save_job_draft(body: JobDraftInput, user: User):
+        require_role(user, "reviewer", "admin")
+        raw_json = json.dumps(body.payload, ensure_ascii=False)
+        if len(raw_json.encode("utf-8")) > 25000:
+            fail(422, "VALIDATION_ERROR", "Bản nháp tin quá lớn.")
+        now = clock()
+        with connect(path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            owner_row = db.execute("SELECT owner_id FROM job_versions WHERE job_id=? LIMIT 1", (body.job_id,)).fetchone()
+            if owner_row is not None and owner_row["owner_id"] != user["id"] and user["role"] != "admin":
+                fail(403, "FORBIDDEN", "Mã tin này thuộc về nhà tuyển dụng khác.")
+            existing = db.execute(
+                "SELECT id, created_at FROM job_drafts WHERE owner_id=? AND job_id=?",
+                (user["id"], body.job_id),
+            ).fetchone()
+            if existing:
+                db.execute(
+                    "UPDATE job_drafts SET payload_json=?, updated_at=? WHERE id=?",
+                    (raw_json, now, existing["id"]),
+                )
+                draft_id, created_at = existing["id"], existing["created_at"]
+            else:
+                cur = db.execute(
+                    "INSERT INTO job_drafts(job_id, owner_id, payload_json, created_at, updated_at) VALUES(?,?,?,?,?)",
+                    (body.job_id, user["id"], raw_json, now, now),
+                )
+                draft_id, created_at = cur.lastrowid, now
+        return {
+            "id": draft_id, "job_id": body.job_id, "owner_id": user["id"],
+            "payload": body.payload, "created_at": created_at, "updated_at": now,
+            "saved_at_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+        }
+
+    @api.get("/api/v1/job-drafts", tags=["Recruitment"])
+    def list_job_drafts(user: User, limit: Limit = 50, offset: Offset = 0):
+        require_role(user, "reviewer", "admin")
+        with connect(path) as db:
+            rows = db.execute(
+                "SELECT id, job_id, owner_id, payload_json, created_at, updated_at "
+                "FROM job_drafts WHERE owner_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                (user["id"], limit, offset),
+            ).fetchall()
+        return {
+            "items": [
+                {
+                    "id": r["id"], "job_id": r["job_id"], "owner_id": r["owner_id"],
+                    "payload": json.loads(r["payload_json"]),
+                    "created_at": r["created_at"], "updated_at": r["updated_at"],
+                }
+                for r in rows
+            ]
+        }
+
+    @api.delete("/api/v1/job-drafts/{draft_id}", tags=["Recruitment"])
+    def delete_job_draft(draft_id: int, user: User):
+        require_role(user, "reviewer", "admin")
+        with connect(path) as db:
+            row = db.execute("SELECT owner_id FROM job_drafts WHERE id=?", (draft_id,)).fetchone()
+            if row is None:
+                fail(404, "NOT_FOUND", "Không tìm thấy bản nháp tin.")
+            if row["owner_id"] != user["id"] and user["role"] != "admin":
+                fail(403, "FORBIDDEN", "Không được xóa bản nháp của người khác.")
+            db.execute("DELETE FROM job_drafts WHERE id=?", (draft_id,))
+        return {"deleted": True, "id": draft_id}
+
+    @api.post("/api/v1/job-drafts/{draft_id}/submit", response_model=JobSubmission, status_code=201, tags=["Recruitment"])
+    def submit_job_draft(draft_id: int, user: User):
+        require_role(user, "reviewer", "admin")
+        with connect(path) as db:
+            row = db.execute("SELECT id, job_id, owner_id, payload_json FROM job_drafts WHERE id=?", (draft_id,)).fetchone()
+        if row is None:
+            fail(404, "NOT_FOUND", "Không tìm thấy bản nháp tin.")
+        if row["owner_id"] != user["id"] and user["role"] != "admin":
+            fail(403, "FORBIDDEN", "Không được nộp bản nháp của người khác.")
+        try:
+            validated = JobInput.model_validate(json.loads(row["payload_json"]))
+        except ValidationError:
+            fail(422, "VALIDATION_ERROR", "Bản nháp chưa đủ trường bắt buộc hoặc giá trị lương/hạn chưa hợp lệ; bản nháp vẫn được giữ nguyên.")
+        result = _insert_and_screen_job(row["job_id"], validated, user)
+        with connect(path) as db:
+            db.execute("DELETE FROM job_drafts WHERE id=?", (draft_id,))
+        return result
+
+    @api.post("/api/v1/job-drafts/import-pdf", tags=["Recruitment"])
+    def import_job_draft_pdf(user: User, file: UploadFile = File(...)):
+        require_role(user, "reviewer", "admin")
+        text = extract_pdf_text(file)
+        return {"text": text, "chars": len(text)}
+
+    @api.post("/api/v1/job-versions/{job_id}", response_model=JobSubmission,
+              status_code=201, tags=["Recruitment"])
+    def submit_job_version(job_id: JobId, body: JobInput, user: User):
+        require_role(user, "reviewer")
+        return _insert_and_screen_job(job_id, body, user)

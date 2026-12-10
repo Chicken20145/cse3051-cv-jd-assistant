@@ -15,6 +15,7 @@ class StrictModel(BaseModel):
 class UserOut(StrictModel):
     id: int
     role: Literal["student", "reviewer", "admin"]
+    username: str | None = None
 
 
 class DocumentInput(StrictModel):
@@ -70,7 +71,7 @@ class ReadToolArgs(StrictModel):
 
 
 class ToolInput(StrictModel):
-    name: Literal["get_cv", "get_jd", "create_application"]
+    name: Literal["get_cv", "get_jd", "create_application", "create_application_draft"]
     arguments: dict
 
 

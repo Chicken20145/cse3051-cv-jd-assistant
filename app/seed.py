@@ -40,7 +40,7 @@ def seed_demo(database_path, credentials_path, seed=3051):
             raise RuntimeError("Không ghi đè tài khoản hiện có. Chọn đường dẫn demo mới.")
         for uid, (name, token) in enumerate(tokens.items(), start=1):
             role = "student" if name.startswith("student_") else name
-            db.execute("INSERT INTO users VALUES(?,?,?,?)", (uid, role, digest(token), time.time() + 7*86400))
+            db.execute("INSERT INTO users(id,role,token_hash,expires_at) VALUES(?,?,?,?)", (uid, role, digest(token), time.time() + 7*86400))
         db.executemany("INSERT INTO documents VALUES(?,?,?,?,?,?)", dataset(seed))
         seed_jobs(db, time.time())
     credentials_path.parent.mkdir(parents=True, exist_ok=True)

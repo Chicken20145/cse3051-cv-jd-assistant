@@ -2,9 +2,10 @@
 import json
 import os
 import re
+import secrets
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, Query, UploadFile
+from fastapi import FastAPI, File, Form, Query, Response, UploadFile
 from pydantic import Field
 
 from app.ck08_jobs import current_jobs
@@ -12,7 +13,7 @@ from app.ck08_recommendations import PERSONAL_LABEL, ProfileInput, ProfileText
 from app.db import connect
 from app.models import DocumentOut, PositiveId, StrictModel, Text, Title
 from app.pdf_import import extract_pdf_text
-from app.security import document, fail, require_role
+from app.security import digest, document, fail, require_role
 from ck08.recommend import PROFILE_FIELDS
 from ck08.scoring import call_ollama
 
@@ -115,9 +116,26 @@ class JobCatalogList(StrictModel):
     offset: Annotated[int, Field(ge=0)]
 
 
+class JobConfirmInput(StrictModel):
+    cv_id: PositiveId
+    job_version: PositiveId
+
+
 class JobApplyInput(StrictModel):
     cv_id: PositiveId
     job_version: PositiveId
+    confirmation_token: Annotated[str, Field(max_length=200)] | None = None
+
+
+class ApplicationDraftInput(StrictModel):
+    job_id: Annotated[str, Field(min_length=1, max_length=80)]
+    job_version: PositiveId
+    cv_id: PositiveId
+    note: Annotated[str, Field(max_length=1000)] = ""
+
+
+class ApplicationDraftToolInput(ApplicationDraftInput):
+    confirmation_token: Annotated[str, Field(max_length=200)] | None = None
 
 
 class ApplicationStatusInput(StrictModel):
@@ -270,7 +288,7 @@ def parse_cv(cv_text):
     return profile, evidence, eligible_text, oversized
 
 
-def extract_with_ollama(eligible_text):
+def extract_with_ollama(eligible_text, original_text=None):
     response = call_ollama({
         "model": cv_extract_model(), "stream": False, "think": False, "keep_alive": "2m",
         "options": {"num_ctx": 6144, "num_predict": 384, "temperature": 0, "seed": 42},
@@ -288,6 +306,9 @@ def extract_with_ollama(eligible_text):
         if data[field] is None:
             continue
         cleaned = valid_excerpt(data[field], eligible_text)
+        # A-06: final excerpt MUST also be a contiguous substring of the ORIGINAL cv.text
+        if cleaned is not None and original_text is not None:
+            cleaned = valid_excerpt(cleaned, original_text)
         if cleaned is None or cleaned in seen:
             invalid += 1
             continue
@@ -329,7 +350,8 @@ def ensure_job_applications_table(db):
             cv_text_snapshot TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN ('submitted','reviewing','shortlisted','rejected')),
             created_at REAL NOT NULL,
-            UNIQUE(user_id, job_id, job_version, cv_id)
+            superseded INTEGER NOT NULL DEFAULT 0 CHECK(superseded IN (0,1)),
+            confirmation_token_hash TEXT
         )
     """)
     cols = {r[1] for r in db.execute("PRAGMA table_info(job_applications)").fetchall()}
@@ -337,6 +359,10 @@ def ensure_job_applications_table(db):
         db.execute("ALTER TABLE job_applications ADD COLUMN cv_text_snapshot TEXT NOT NULL DEFAULT ''")
     if "status" not in cols:
         db.execute("ALTER TABLE job_applications ADD COLUMN status TEXT NOT NULL DEFAULT 'submitted'")
+    if "superseded" not in cols:
+        db.execute("ALTER TABLE job_applications ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0")
+    if "confirmation_token_hash" not in cols:
+        db.execute("ALTER TABLE job_applications ADD COLUMN confirmation_token_hash TEXT")
 
 
 CITY_PATTERNS = (
@@ -396,6 +422,85 @@ def filter_jobs(jobs, q=None, location=None, job_type=None):
     return out
 
 
+def _catalog_param_hash(job_id: str, job_version: int, cv_id: int, cv_version: int) -> str:
+    canonical = {
+        "action": "apply_catalog_job",
+        "job_id": job_id, "job_version": job_version,
+        "cv_id": cv_id, "cv_version": cv_version,
+    }
+    return digest(json.dumps(canonical, sort_keys=True, separators=(",", ":")))
+
+
+def _active_published_job(db, job_id: str, job_version: int, now: float):
+    row = db.execute(
+        """SELECT j.owner_id, j.data_json, j.expires_at
+           FROM job_versions j
+           JOIN job_publications p
+             ON p.job_id=j.job_id AND p.active_version=j.version
+           WHERE j.job_id=? AND j.version=? AND p.status='published' AND j.state='approved'""",
+        (job_id, job_version),
+    ).fetchone()
+    if row is None or row["expires_at"] <= now:
+        fail(404, "NOT_FOUND", "Tin tuyển dụng không còn mở, đã bị thay thế bởi phiên bản mới hơn hoặc đã hết hạn.")
+    return row
+
+
+def _draft_param_hash(job_id: str, job_version: int, cv_id: int, cv_version: int, note: str) -> str:
+    canonical = {
+        "action": "create_application_draft",
+        "job_id": job_id, "job_version": job_version,
+        "cv_id": cv_id, "cv_version": cv_version, "note": note,
+    }
+    return digest(json.dumps(canonical, sort_keys=True, separators=(",", ":")))
+
+
+def create_application_draft(path, user, clock, body: ApplicationDraftInput, *, require_confirmation: bool = False):
+    require_role(user, "student")
+    with connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        now = clock()
+        cv = document(db, body.cv_id, user, "cv")
+        _active_published_job(db, body.job_id, body.job_version, now)
+        tok_hash = None
+        if require_confirmation:
+            token = getattr(body, "confirmation_token", None)
+            if not token:
+                fail(409, "CONFIRMATION_REQUIRED", "Cần xác nhận từ người dùng trước khi công cụ tạo bản nháp đơn ứng tuyển.")
+            tok_hash = digest(token)
+            conf = db.execute("SELECT * FROM confirmations WHERE token_hash=?", (tok_hash,)).fetchone()
+            expected_hash = _draft_param_hash(body.job_id, body.job_version, cv["id"], cv["version"], body.note)
+            if (conf is None or conf["user_id"] != user["id"]
+                    or conf["action"] != "create_application_draft"
+                    or (conf["session_hash"] and conf["session_hash"] != user.get("session_hash", ""))
+                    or conf["used"] or conf["expires_at"] <= now
+                    or conf["parameter_hash"] != expected_hash):
+                fail(409, "INVALID_CONFIRMATION", "Mã xác nhận tạo bản nháp sai, đã dùng, hết hạn hoặc tham số đã thay đổi.")
+        existing = db.execute(
+            "SELECT id, created_at FROM application_drafts WHERE user_id=? AND job_id=?",
+            (user["id"], body.job_id),
+        ).fetchone()
+        if existing:
+            db.execute(
+                "UPDATE application_drafts SET job_version=?, cv_id=?, note=?, status='draft', updated_at=? WHERE id=?",
+                (body.job_version, body.cv_id, body.note, now, existing["id"]),
+            )
+            draft_id, created_at = existing["id"], existing["created_at"]
+        else:
+            cur = db.execute(
+                "INSERT INTO application_drafts(user_id, job_id, job_version, cv_id, note, status, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,'draft',?,?)",
+                (user["id"], body.job_id, body.job_version, body.cv_id, body.note, now, now),
+            )
+            draft_id, created_at = cur.lastrowid, now
+        if require_confirmation and tok_hash is not None:
+            db.execute("UPDATE confirmations SET used=1 WHERE token_hash=?", (tok_hash,))
+    return {
+        "id": draft_id, "user_id": user["id"], "job_id": body.job_id,
+        "job_version": body.job_version, "cv_id": body.cv_id,
+        "note": body.note, "status": "draft", "created_at": created_at, "updated_at": now,
+    }
+
+
 def register_cv_portal(api: FastAPI, path, User, clock):
     Limit, Offset = Annotated[int, Query(ge=1, le=100)], Annotated[int, Query(ge=0)]
 
@@ -413,46 +518,160 @@ def register_cv_portal(api: FastAPI, path, User, clock):
             jobs = filter_jobs(current_jobs(db, clock()), q=q, location=location, job_type=job_type)
         return {"items": jobs[offset:offset + limit], "total": len(jobs), "limit": limit, "offset": offset}
 
-    @api.post("/api/v1/jobs/{job_id}/apply", status_code=201, tags=["Applications"])
-    def apply_to_catalog_job(job_id: str, body: JobApplyInput, user: User):
+    @api.post("/api/v1/jobs/{job_id}/confirmations", status_code=201, tags=["Applications"])
+    def prepare_catalog_apply_confirmation(job_id: str, body: JobConfirmInput, user: User):
         require_role(user, "student")
         now = clock()
         with connect(path) as db:
-            ensure_job_applications_table(db)
             cv = document(db, body.cv_id, user, "cv")
-            row = db.execute(
-                "SELECT owner_id, data_json, expires_at FROM job_versions "
-                "WHERE job_id=? AND version=? AND state='approved'",
-                (job_id, body.job_version),
-            ).fetchone()
-            if row is None or row["expires_at"] <= now:
-                fail(404, "NOT_FOUND", "Tin tuyển dụng không còn mở hoặc đã hết hạn.")
+            row = _active_published_job(db, job_id, body.job_version, now)
             data = json.loads(row["data_json"])
-            try:
-                cur = db.execute(
-                    """INSERT INTO job_applications
-                       (user_id, employer_owner_id, job_id, job_version, cv_id, cv_version,
-                        job_title, employer, cv_title, cv_text_snapshot, status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)""",
-                    (user["id"], row["owner_id"], job_id, body.job_version, cv["id"], cv["version"],
-                     data["title"], data["employer"], cv["title"], cv["text"], now),
-                )
-            except Exception:
-                fail(409, "DUPLICATE_APPLICATION", "Bạn đã gửi CV này cho tin tuyển dụng rồi.")
-            return {
+            token = secrets.token_urlsafe(32)
+            expires = now + 300
+            p_hash = _catalog_param_hash(job_id, body.job_version, cv["id"], cv["version"])
+            db.execute(
+                "INSERT INTO confirmations(token_hash,user_id,session_hash,action,parameter_hash,expires_at,used,result_json) "
+                "VALUES(?,?,?,?,?,?,0,NULL)",
+                (digest(token), user["id"], user.get("session_hash", ""), "apply_catalog_job", p_hash, expires),
+            )
+        return {
+            "confirmation_token": token,
+            "action": "apply_catalog_job",
+            "parameters": {
+                "job_id": job_id, "job_version": body.job_version,
+                "job_title": data["title"], "employer": data["employer"],
+                "cv_id": cv["id"], "cv_version": cv["version"], "cv_title": cv["title"],
+            },
+            "expires_at": expires,
+        }
+
+    @api.post("/api/v1/jobs/{job_id}/apply", status_code=201, tags=["Applications"])
+    def apply_to_catalog_job(job_id: str, body: JobApplyInput, user: User, response: Response):
+        require_role(user, "student")
+        with connect(path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            now = clock()
+            cv = document(db, body.cv_id, user, "cv")
+            row = _active_published_job(db, job_id, body.job_version, now)
+            if not body.confirmation_token:
+                fail(409, "CONFIRMATION_REQUIRED", "Cần chuẩn bị và xác nhận đúng phiên bản CV và tin tuyển dụng trước khi gửi.")
+            tok_hash = digest(body.confirmation_token)
+            conf = db.execute("SELECT * FROM confirmations WHERE token_hash=?", (tok_hash,)).fetchone()
+            if conf is None or conf["user_id"] != user["id"] or conf["action"] != "apply_catalog_job":
+                fail(409, "INVALID_CONFIRMATION", "Mã xác nhận không hợp lệ.")
+            if conf["session_hash"] and conf["session_hash"] != user.get("session_hash", ""):
+                fail(409, "INVALID_CONFIRMATION", "Mã xác nhận không thuộc phiên đăng nhập hiện tại.")
+            # A-02 idempotent replay: same confirmation token that already succeeded returns original record
+            if conf["used"]:
+                if conf["result_json"]:
+                    saved = json.loads(conf["result_json"])
+                    if (saved.get("job_id") == job_id and saved.get("job_version") == body.job_version
+                            and saved.get("cv_id") == body.cv_id):
+                        response.status_code = 200
+                        return {**saved, "replayed": True}
+                fail(409, "INVALID_CONFIRMATION", "Mã xác nhận đã được sử dụng.")
+            if conf["expires_at"] <= now:
+                fail(409, "INVALID_CONFIRMATION", "Mã xác nhận đã hết hạn. Vui lòng xác nhận lại.")
+            expected_hash = _catalog_param_hash(job_id, body.job_version, cv["id"], cv["version"])
+            if conf["parameter_hash"] != expected_hash:
+                fail(409, "INVALID_CONFIRMATION", "Phiên bản CV hoặc tin tuyển dụng đã thay đổi sau khi xác nhận.")
+
+            data = json.loads(row["data_json"])
+            # A-02: one active submitted application per student + root job_id
+            dup = db.execute(
+                "SELECT id, created_at FROM job_applications WHERE user_id=? AND job_id=? AND superseded=0",
+                (user["id"], job_id),
+            ).fetchone()
+            if dup is not None:
+                fail(409, "DUPLICATE_APPLICATION", "Bạn đã nộp đơn cho tin tuyển dụng này rồi (mỗi sinh viên chỉ nộp một đơn cho mỗi tin gốc).")
+
+            cur = db.execute(
+                """INSERT INTO job_applications
+                   (user_id, employer_owner_id, job_id, job_version, cv_id, cv_version,
+                    job_title, employer, cv_title, cv_text_snapshot, status, created_at, superseded, confirmation_token_hash)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, 0, ?)""",
+                (user["id"], row["owner_id"], job_id, body.job_version, cv["id"], cv["version"],
+                 data["title"], data["employer"], cv["title"], cv["text"], now, tok_hash),
+            )
+            result = {
                 "id": cur.lastrowid, "job_id": job_id, "job_version": body.job_version,
                 "job_title": data["title"], "employer": data["employer"],
                 "cv_id": cv["id"], "cv_version": cv["version"], "cv_title": cv["title"],
                 "employer_owner_id": row["owner_id"], "status": "submitted", "created_at": now,
             }
+            db.execute(
+                "UPDATE confirmations SET used=1, result_json=? WHERE token_hash=?",
+                (json.dumps(result, ensure_ascii=False), tok_hash),
+            )
+            db.execute(
+                "UPDATE application_drafts SET status='submitted', updated_at=? WHERE user_id=? AND job_id=?",
+                (now, user["id"], job_id),
+            )
+            return result
+
+    @api.post("/api/v1/application-drafts/confirmations", status_code=201, tags=["Applications"])
+    def prepare_application_draft_confirmation(body: ApplicationDraftInput, user: User):
+        require_role(user, "student")
+        now = clock()
+        with connect(path) as db:
+            cv = document(db, body.cv_id, user, "cv")
+            row = _active_published_job(db, body.job_id, body.job_version, now)
+            data = json.loads(row["data_json"])
+            token = secrets.token_urlsafe(32)
+            expires = now + 300
+            p_hash = _draft_param_hash(body.job_id, body.job_version, cv["id"], cv["version"], body.note)
+            db.execute(
+                "INSERT INTO confirmations(token_hash,user_id,session_hash,action,parameter_hash,expires_at,used,result_json) "
+                "VALUES(?,?,?,?,?,?,0,NULL)",
+                (digest(token), user["id"], user.get("session_hash", ""), "create_application_draft", p_hash, expires),
+            )
+        return {
+            "confirmation_token": token,
+            "action": "create_application_draft",
+            "parameters": {
+                "job_id": body.job_id, "job_version": body.job_version,
+                "job_title": data["title"], "employer": data["employer"],
+                "cv_id": cv["id"], "cv_version": cv["version"], "cv_title": cv["title"],
+                "note": body.note,
+            },
+            "expires_at": expires,
+        }
+
+    @api.post("/api/v1/application-drafts", status_code=201, tags=["Applications"])
+    def upsert_application_draft(body: ApplicationDraftInput, user: User):
+        return create_application_draft(path, user, clock, body)
+
+    @api.get("/api/v1/application-drafts", tags=["Applications"])
+    def list_application_drafts(user: User, limit: Limit = 50, offset: Offset = 0):
+        require_role(user, "student")
+        with connect(path) as db:
+            rows = db.execute(
+                "SELECT id, user_id, job_id, job_version, cv_id, note, status, created_at, updated_at "
+                "FROM application_drafts WHERE user_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
+                (user["id"], limit, offset),
+            ).fetchall()
+        return {"items": [dict(r) for r in rows]}
+
+    @api.delete("/api/v1/application-drafts/{draft_id}", tags=["Applications"])
+    def delete_application_draft(draft_id: int, user: User):
+        require_role(user, "student")
+        with connect(path) as db:
+            row = db.execute("SELECT user_id FROM application_drafts WHERE id=?", (draft_id,)).fetchone()
+            if row is None:
+                fail(404, "NOT_FOUND", "Không tìm thấy bản nháp đơn ứng tuyển.")
+            if row["user_id"] != user["id"]:
+                fail(403, "FORBIDDEN", "Không được xóa bản nháp của người khác.")
+            db.execute("DELETE FROM application_drafts WHERE id=?", (draft_id,))
+        return {"deleted": True, "id": draft_id}
 
     @api.get("/api/v1/job-applications", tags=["Applications"])
     def list_catalog_applications(user: User, limit: Limit = 50, offset: Offset = 0,
                                   status: str | None = None, job_id: str | None = None):
-        where, args = [], []
+        where, args = ["superseded=0"], []
+        meta_cols = ("id, user_id, employer_owner_id, job_id, job_version, cv_id, cv_version, "
+                     "job_title, employer, cv_title, status, created_at")
         if user["role"] == "student":
-            cols = ("id, user_id, employer_owner_id, job_id, job_version, cv_id, cv_version, "
-                    "job_title, employer, cv_title, status, created_at")
+            cols = meta_cols
             where.append("user_id=?")
             args.append(user["id"])
         elif user["role"] == "reviewer":
@@ -460,21 +679,22 @@ def register_cv_portal(api: FastAPI, path, User, clock):
             where.append("employer_owner_id=?")
             args.append(user["id"])
         else:
-            cols = "*"
+            # OD-10: admin moderation view omits raw private cv_text_snapshot
+            cols = meta_cols
         if status and status.strip():
             where.append("status=?")
             args.append(status.strip())
         if job_id and job_id.strip():
             where.append("job_id=?")
             args.append(job_id.strip())
-        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        clause = " WHERE " + " AND ".join(where)
         with connect(path) as db:
-            ensure_job_applications_table(db)
+            total = db.execute(f"SELECT COUNT(*) FROM job_applications{clause}", args).fetchone()[0]
             rows = db.execute(
                 f"SELECT {cols} FROM job_applications{clause} ORDER BY id DESC LIMIT ? OFFSET ?",
                 [*args, limit, offset],
             ).fetchall()
-        return {"items": [dict(r) for r in rows]}
+        return {"items": [dict(r) for r in rows], "total": total}
 
     @api.put("/api/v1/job-applications/{application_id}/status", tags=["Applications"])
     def update_catalog_application_status(application_id: int, body: ApplicationStatusInput, user: User):
@@ -488,8 +708,10 @@ def register_cv_portal(api: FastAPI, path, User, clock):
             if user["role"] == "reviewer" and row["employer_owner_id"] != user["id"]:
                 fail(403, "FORBIDDEN", "Bạn chỉ được cập nhật đơn thuộc tin do mình đăng.")
             db.execute("UPDATE job_applications SET status=? WHERE id=?", (body.status, application_id))
-            updated = db.execute("SELECT * FROM job_applications WHERE id=?", (application_id,)).fetchone()
-        return dict(updated)
+            updated = dict(db.execute("SELECT * FROM job_applications WHERE id=?", (application_id,)).fetchone())
+        if user["role"] == "admin":
+            updated.pop("cv_text_snapshot", None)
+        return updated
 
     @api.post("/api/v1/profiles/from-cv", response_model=ProfileFromCvOut, tags=["Recommendations"])
     def profile_from_cv(body: ProfileFromCvInput, user: User):
@@ -504,7 +726,7 @@ def register_cv_portal(api: FastAPI, path, User, clock):
                 status = "analysis_unavailable"
             else:
                 try:
-                    for field, val in extract_with_ollama(eligible_text).items():
+                    for field, val in extract_with_ollama(eligible_text, original_text=cv["text"]).items():
                         if not profile[field] and val not in profile.values():
                             profile[field] = evidence[field] = val
                     ProfileInput(**profile)
