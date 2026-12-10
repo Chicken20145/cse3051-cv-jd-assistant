@@ -10,7 +10,6 @@
 | Ít nhất 4 biên bản họp | Thời gian thật, người tham dự, việc đã quyết, người làm, hạn và liên kết bằng chứng | `docs/team/hop_01.md` đến `hop_04.md` sau các buổi họp |
 | 3 nhật ký tuần | Công việc và kết quả từng thành viên, commit/PR, vướng mắc và việc tiếp theo | `docs/team/tuan_01.md` đến `tuan_03.md` |
 | Đánh giá chéo | Theo mẫu giảng viên và đóng góp có bằng chứng | Nộp riêng. Chỉ đưa thông tin tổng hợp phù hợp vào hồ sơ dùng chung. |
-| Khai báo AI | Công cụ/model, đầu việc, phần giữ lại, người kiểm chứng, file hoặc kết quả test | [Khai báo AI](khai_bao_ai.md) |
 
 Các đường dẫn dưới `docs/team/` là tên dự kiến khi tạo hồ sơ thật. [Kế hoạch nhóm](team-plan.md) xác định người phụ trách từng việc, [checklist](teacher-checklist.md) cho biết mục nào còn chờ.
 

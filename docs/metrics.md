@@ -1,6 +1,6 @@
 # Hợp đồng chỉ số CK08
 
-Kết quả phát triển và kiểm thử API ghi tại [báo cáo đánh giá](evaluation.md). Các mục dưới đây đang chờ chạy trên bộ nghiệm thu tương ứng.
+Kết quả phát triển và kiểm thử API ghi tại [báo cáo đánh giá](evaluation.md). Các mục dưới đây giữ nguyên công thức nghiệm thu chuẩn của nhóm theo SRS, đồng thời bổ sung đặc tả công thức UR 04 đã cài đặt ở phần A và ghi nhận trung thực nguồn gốc ngưỡng gợi ý cùng các phép đo giữ riêng còn mở.
 
 ## Chỉ số nghiệm thu
 
@@ -21,4 +21,33 @@ Kết quả phát triển và kiểm thử API ghi tại [báo cáo đánh giá]
 - **Chỉ số bổ sung Top 5.** Báo riêng số phù hợp/số gợi ý đã trả, số gợi ý/(5 × n) và số CV có ít nhất một gợi ý/n. Mẫu số 0 ghi chưa đủ dữ liệu. Các chỉ số này không thay chỉ tiêu nghiệm thu số phù hợp/(5 × n). Trạng thái giải thích `grounded` cũng không dùng thay nhãn Phù hợp.
 - **M7.** Thử các ngưỡng bằng các điểm quan sát trên dev, thêm một ngưỡng cao hơn tất cả điểm. Chọn ngưỡng có `(A + R) / 2` cao nhất, nếu hòa ưu tiên `R` rồi ngưỡng cao hơn. Ghi và rà lại trên dev nếu `A` hoặc `R` bằng 0. Khóa ngưỡng, phiên bản tài liệu, prompt, mô hình và cấu hình truy xuất trước khi D chạy tập riêng. Kiểm mẫu đoạn cắt theo mục và phiên bản tài liệu.
 - **M9.** Chốt đơn vị và trọng số `C_FN`, `C_FP` ở OD-05. Trên bộ tin dev riêng, chọn `t` tối thiểu hóa `C_FN × FN + C_FP × FP`. Khóa `t`, phiên bản bộ tin và cấu hình trước khi chạy 300 tin mô phỏng giữ riêng. Tin chưa có kết quả hợp lệ giữ trạng thái Chờ sàng lọc.
-- **M5.** C đối chiếu kết quả SQL với mẫu nhỏ tính tay, A lưu truy vấn và kết quả. Fixture API có 2 CV, 2 JD và 0 ứng tuyển. C chưa xác nhận độc lập. Biểu đồ bắt đầu từ 0, ghi đơn vị, định nghĩa và cỡ mẫu.
+- **M5.** C đối chiếu kết quả SQL với mẫu nhỏ tính tay, A lưu truy vấn và kết quả. Fixture API có 2 CV, 2 JD và 0 ứng tuyển; truy vấn báo cáo UR 04 đã có kiểm thử tự động đối chiếu ca 5 người TC-22/TC-23 (`tests/test_ur04_surveys.py`), chờ C xác nhận độc lập trên dữ liệu cuối. Biểu đồ bắt đầu từ 0, ghi đơn vị, định nghĩa và cỡ mẫu.
+
+## Công thức triển khai UR 04 (TC-22 / TC-23 — `app/surveys.py`)
+
+Triển khai phần A tuân thủ chính xác các công thức SRS v0.3 cho báo cáo khảo sát việc làm theo đợt:
+
+- **Quy tắc chọn phản hồi (FR-13 / TC-22):** Trong bảng `survey_responses`, mỗi phản hồi được cấp `receipt_seq` tăng dần nguyên tử và duy nhất trong đợt (`UNIQUE(round_id, receipt_seq)`). Với từng sinh viên thuộc `survey_targets`, SQL chọn bản ghi có `MAX(receipt_seq)` thỏa `received_at <= deadline_at` và `employment_status IN ('employed', 'unemployed')`. Phản hồi `unknown` gửi sau hoặc phản hồi muộn (`received_at > deadline_at`) **không** ghi đè bản hợp lệ đã xác định trước đó.
+- **Các nhóm đếm tách biệt (FR-14 / TC-23):**
+  - `eligible_count`: tổng số sinh viên trong `survey_targets` của đợt.
+  - `employed_count`: số sinh viên có bản ghi được chọn là `employed`.
+  - `unemployed_count`: số sinh viên có bản ghi được chọn là `unemployed`.
+  - `valid_determined_count = employed_count + unemployed_count` (không đưa `unknown` vào mẫu số tỷ lệ việc làm).
+  - `unknown_count`: sinh viên không có bản ghi xác định trước hạn nhưng có ít nhất một phản hồi `unknown` trước hoặc đúng hạn.
+  - `non_responder_count`: sinh viên còn lại trong `eligible_count` không có phản hồi hợp lệ/chưa rõ trước hạn.
+  - `late_only_count`: tập con của `non_responder_count` chỉ gửi phản hồi sau hạn (`received_at > deadline_at`), được báo riêng để đối chiếu.
+- **Công thức tỷ lệ & xử lý mẫu số 0:**
+  - `employment_rate = round(employed_count / valid_determined_count * 100.0, 2)` khi `valid_determined_count > 0`; ngược lại trả `null` và `employment_rate_display = "Chưa đủ dữ liệu"`.
+  - `valid_response_rate = round(valid_determined_count / eligible_count * 100.0, 2)` khi `eligible_count > 0`; ngược lại trả `null` và `valid_response_rate_display = "Chưa đủ dữ liệu"`.
+  - Metadata biểu đồ cố định `y_origin = 0`, `unit = "%"` kèm định nghĩa hai tỷ lệ. Xuất CSV (`GET /api/v1/survey-rounds/{id}/report.csv`) chỉ chứa số liệu tổng hợp ẩn danh.
+- **Bằng chứng kiểm thử:** `tests/test_ur04_surveys.py` kiểm chứng đối chiếu trực tiếp đáp án tính tay TC-22 (2 phản hồi cùng giây `seq 11/12` + bản muộn `seq 13` + ca `unknown` không ghi đè), TC-23 (5 đối tượng -> `50.00%` và `40.00%`), và mẫu số 0 -> `"Chưa đủ dữ liệu"`.
+
+## Nguồn gốc ngưỡng gợi ý và trạng thái phép đo giữ riêng (10/12/2026)
+
+- **Phân biệt rõ các mốc ngưỡng cosine (`0.70` vs `0.53` vs `0.63`/`0.65`):**
+  - **`0.70`**: ngưỡng mặc định trong mã nguồn (`app/main.py` và `app/run.py --threshold`).
+  - **`0.53`**: mức tham số `--threshold 0.53` có thể dùng ở phiên chạy demo cục bộ với `bge-m3:latest` / `qwen2.5:3b` để minh họa luồng giao diện; **không** phải ngưỡng đã khóa từ tập dev hay ngưỡng nghiệm thu UR 01.
+  - **`0.63` và `0.65`**: các mốc đối chiếu/ứng viên trên bảng quét dev của B+C (`0.63` ở lượt dev cũ; `0.65` ở lượt dev 08/12 đạt 49/150, vẫn là ứng viên **chưa khóa**). Việc khóa ngưỡng nghiệm thu chính thức thuộc phạm vi B+C và chưa tự chốt từ phía phần A.
+- **Giới hạn mẫu & các phép đo giữ riêng còn mở:**
+  - Hai CV hiện có trong bản chụp CSDL live (`CV #5`, `CV #6`) trùng nội dung, không thay thế được tập 30 CV giữ riêng độc lập để đánh giá UR 01 hoặc UR 05.
+  - Các phép đo giữ riêng **M7** (≥20 câu trả lời được + ≥10 câu ngoài phạm vi), **M9** (20 tin lừa đảo + 280 tin hợp lệ) và **UR 01 / UR 05 công bằng** (30 CV giữ riêng) vẫn đang **chờ B/C/D** thực hiện và chốt độc lập; kiểm thử hồi quy phần A chỉ xác minh cổng nghiệp vụ, schema và ràng buộc dữ liệu.

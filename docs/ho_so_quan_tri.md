@@ -9,7 +9,7 @@ Bản ngày 05/12/2026 để **C** rà và xác nhận. Phạm vi là demo học
 | **Mô hình và giải thích** | **B** lưu phiên bản mô hình, ngưỡng và phiên bản dữ liệu. CV, JD, nguồn RAG và đầu ra mô hình được xử lý như dữ liệu. Gợi ý thiếu căn cứ cần hiển thị trạng thái phù hợp. Dùng Ollama cục bộ cho demo, để người có quyền rà kết quả sàng lọc trước khi duyệt JD. |
 | **Công bằng** | **B + C** chạy UR05 trên cùng 30 CV giữ riêng của UR01 sau khi khóa ngưỡng. So sánh theo ngành và giới với mẫu số và quy mô nhóm được ghi rõ. Kiểm tra thay đổi giới tính hoặc quê quán khi thông tin chuyên môn giữ nguyên. Giữ metadata dùng để đo công bằng ngoài đầu vào xếp hạng. Nếu nhóm thiếu mẫu hoặc kết quả không ổn định, ghi rõ và chờ bổ sung bằng chứng. |
 | **Giữ và xóa dữ liệu** | Khóa demo hết hạn sau 7 ngày. **C + A** cần chốt riêng thời gian lưu tệp nhập, SQLite, log, bản sao và minh chứng. Đề xuất chỉ giữ dữ liệu chi tiết trong thời gian cần cho thử nghiệm và đối chiếu, sau đó xóa các phiên demo theo lịch đã duyệt và giữ số liệu tổng hợp cần cho hồ sơ. Thời hạn xóa và người thực hiện được ghi trước khi phát hành. |
-| **Hồ sơ và trách nhiệm** | **C** rà giấy phép và phiên bản dữ liệu, giả định ROI và cách công bố số đo. **D + B** đối chiếu câu hỏi, đoạn nguồn, trích dẫn và từ chối M7. A–B–C–D ghi việc dùng AI tại [khai báo](khai_bao_ai.md) và xác nhận phần mình phụ trách. |
+| **Hồ sơ và trách nhiệm** | **C** rà giấy phép và phiên bản dữ liệu, giả định ROI và cách công bố số đo. **D + B** đối chiếu câu hỏi, đoạn nguồn, trích dẫn và từ chối M7. A–B–C–D xác nhận phần mình phụ trách. |
 
 ## Xử lý sự cố
 
