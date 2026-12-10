@@ -1,4 +1,3 @@
-import io
 import json
 import logging
 import os
@@ -6,18 +5,20 @@ import time
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
-from pypdf import PdfReader
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ck08_jobs import register_job_versions
 from app.ck08_recommendations import register_recommendations
+from app.cv_portal import ensure_job_applications_table, register_cv_portal
 from app.db import connect, initialize
+from app.pdf_import import extract_pdf_text
 from app.models import (
     AnswerInput, AnswerOut, ApplicationInput, ApplicationList, ApplicationOut,
     AuditList, ConfirmationOut, DocumentInput, DocumentList, DocumentOut,
@@ -43,7 +44,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
     api.state.ai = ai
     api.state.database_path = str(database_path)
     api.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
-                       allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+                       allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
     bearer = HTTPBearer(auto_error=False)
 
     def current_user(request: Request,
@@ -98,6 +99,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
     def health():
         return {"status": "ok", "ai_ready": api.state.ai is not None, "mode": "local_demo"}
 
+    api.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
     @api.get("/", include_in_schema=False)
     def home():
         return FileResponse(Path(__file__).parent / "static" / "index.html")
@@ -108,6 +111,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
 
     register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold)
     register_job_versions(api, database_path, User, clock, screening, screening_threshold)
+    register_cv_portal(api, database_path, User, clock)
 
     recommendation_samples = json.loads(
         (Path(__file__).parent / "recommendation_samples.json").read_text(encoding="utf-8")
@@ -137,29 +141,7 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
     def import_pdf(user: User, kind: Annotated[Literal["cv", "jd", "source"], Form()],
                    title: Annotated[str, Form(min_length=1, max_length=200)], file: Annotated[UploadFile, File()]):
         require_role(user, "student" if kind == "cv" else "reviewer")
-        if not (file.filename or "").lower().endswith(".pdf"):
-            fail(415, "UNSUPPORTED_FILE", "Chỉ hỗ trợ PDF có lớp chữ; văn bản nhập bằng JSON.")
-        content = file.file.read(2 * 1024 * 1024 + 1)
-        if len(content) > 2 * 1024 * 1024:
-            fail(413, "PDF_TOO_LARGE", "PDF vượt giới hạn 2 MiB.")
-        if not content.startswith(b"%PDF-"):
-            fail(422, "INVALID_PDF", "PDF rỗng hoặc sai định dạng.")
-        try:
-            reader = PdfReader(io.BytesIO(content), strict=True)
-            if reader.is_encrypted or len(reader.pages) > 30:
-                fail(422, "UNSUPPORTED_PDF", "Không hỗ trợ PDF mã hóa hoặc quá 30 trang.")
-            texts = []
-            for page in reader.pages:
-                texts.append(page.extract_text() or "")
-                if sum(map(len, texts)) > 20000:
-                    fail(422, "TEXT_TOO_LONG", "Nội dung vượt giới hạn 20.000 ký tự.")
-            text = "\n".join(texts).strip()
-        except HTTPException:
-            raise
-        except Exception:
-            fail(422, "INVALID_PDF", "Không đọc được cấu trúc PDF.")
-        if not text:
-            fail(422, "PDF_NO_TEXT", "PDF không có lớp chữ; chưa hỗ trợ OCR.")
+        text = extract_pdf_text(file)
         return insert_document(DocumentInput(kind=kind, title=title, text=text), user)
 
     @api.get("/api/v1/documents", response_model=DocumentList, tags=["Documents"])
@@ -285,8 +267,44 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
         with connect(database_path) as db:
             row = db.execute("SELECT SUM(kind='cv') AS cv_count,SUM(kind='jd') AS jd_count FROM documents").fetchone()
             count = db.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
+            has_job_apps = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_applications'"
+            ).fetchone()
+            if has_job_apps:
+                count += db.execute("SELECT COUNT(*) FROM job_applications").fetchone()[0]
         return {"cv_count": row["cv_count"] or 0, "jd_count": row["jd_count"] or 0,
                 "application_count": count, "unit": "records"}
+
+    @api.get("/api/v1/admin/overview", tags=["Audit"])
+    def admin_overview(user: User):
+        require_role(user, "admin")
+        users_by_role = {"student": 0, "reviewer": 0, "admin": 0}
+        jobs_by_state = {
+            "pending_screening": 0, "held_for_review": 0, "pending_approval": 0,
+            "approved": 0, "rejected": 0,
+        }
+        applications_by_status = {"submitted": 0, "reviewing": 0, "shortlisted": 0, "rejected": 0}
+        with connect(database_path) as db:
+            ensure_job_applications_table(db)
+            for row in db.execute("SELECT role, COUNT(*) AS c FROM users GROUP BY role"):
+                users_by_role[row["role"]] = row["c"]
+            for row in db.execute("SELECT state, COUNT(*) AS c FROM job_versions GROUP BY state"):
+                jobs_by_state[row["state"]] = row["c"]
+            for row in db.execute("SELECT status, COUNT(*) AS c FROM job_applications GROUP BY status"):
+                applications_by_status[row["status"]] = row["c"]
+            docs = {r["kind"]: r["c"] for r in db.execute("SELECT kind, COUNT(*) AS c FROM documents GROUP BY kind")}
+            legacy_apps = db.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
+            audit_count = db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+        return {
+            "users_by_role": users_by_role,
+            "jobs_by_state": jobs_by_state,
+            "applications_by_status": applications_by_status,
+            "cv_count": docs.get("cv", 0),
+            "jd_doc_count": docs.get("jd", 0),
+            "source_doc_count": docs.get("source", 0),
+            "total_applications": sum(applications_by_status.values()) + legacy_apps,
+            "audit_count": audit_count,
+        }
 
     return api
 

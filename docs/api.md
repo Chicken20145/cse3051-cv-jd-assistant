@@ -1,6 +1,6 @@
-# Hợp đồng API phần A — 0.1.0
+# Hợp đồng API CK08
 
-Base URL demo: `http://127.0.0.1:8000/api/v1`. Nguồn schema chính xác: `/openapi.json`, giao diện thử `/docs`. Tất cả JSON request từ chối trường thừa. API chỉ xử lý dữ liệu tổng hợp.
+Base URL demo là `http://127.0.0.1:8000/api/v1`. Schema thực thi nằm ở `/openapi.json`; thử gọi API ở `/docs`. Bảng bên dưới mô tả nhánh A tại mốc 09/12/2026. Các request JSON từ chối trường thừa. Khi demo, chỉ gửi CV mô phỏng và JD đã chuẩn bị cho mục đích kiểm thử.
 
 ## Danh tính và quyền
 
@@ -12,7 +12,7 @@ Header `Authorization: Bearer <khóa ngẫu nhiên do seed tạo>`. Không nhậ
 | reviewer | Tạo JD/nguồn; đọc JD/nguồn; xem ứng tuyển vào JD mình sở hữu; không xem CV tùy ý |
 | admin | Xem audit và số đếm tổng hợp; không tự động có quyền xem CV người khác |
 
-Phân công A/B/C là vai trò phát triển, không phải các vai trò API. Chính sách trên là quyết định triển khai A, C cần rà OD-10; không phải mặc định do thầy chỉ định.
+Phân công A–B–C–D được ghi ở [kế hoạch nhóm](team-plan.md). Bảng trên mô tả quyền của tài khoản sản phẩm.
 
 ## Endpoint
 
@@ -49,11 +49,60 @@ Endpoint `/demo/recommendations/{scenario}` chỉ đọc 3 ca mẫu tĩnh (`grou
 |---|---|---|
 | POST `/recommendations` | Sinh viên. `skills`, `experience`, `major`, `interest`; tối đa 600 ký tự và 2.000 byte UTF-8 mỗi trường. Có thể kèm `education`, `work_experience` theo schema trong `/docs`. | 200 kèm trạng thái, tối đa 5 tin và mã lượt nếu đã lưu. |
 | GET `/recommendations/{id}` | Sinh viên, mã lượt của mình. | 200 trả kết quả lưu lúc chạy. Mã không thuộc người gọi trả 404. |
+| GET `/jobs` | Bearer. `limit=20` (1..100), `offset=0`. | 200 `{items,total,limit,offset}` chỉ gồm phiên bản `approved`, công khai và còn hạn mới nhất (`job_id` chuỗi, `version`), tách biệt với `documents.id`. |
+| POST `/profiles/from-cv` | Sinh viên. `{cv_id}` (CV thuộc người gọi). | 200 `{cv_id,cv_version,status,profile,evidence,missing,method}` (`ready\|needs_information\|analysis_unavailable`; `sections\|ollama`), chỉ đọc. `sections` tách đoạn liên tiếp theo tiêu đề có/không dấu `:` tới tiêu đề kế tiếp hoặc ranh giới mục cá nhân/liên hệ; fallback `ollama` chỉ nhận phần đã loại PII khi CV ≤ 3.500 byte UTF-8 và kiểm trích dẫn nguyên văn. Mục vượt 600 ký tự/2.000 byte hoặc thiếu nhóm trả `needs_information`; CV quá dài cần Ollama hoặc model lỗi trả `analysis_unavailable` và giữ phần trích hợp lệ (không đảm bảo mọi bố cục CV tự tách đủ). |
+| PUT `/cvs/{cv_id}` | Sinh viên, chủ CV. `{title,text,expected_version}`. | 200 `DocumentOut` tăng `version` thêm 1; phiên bản cũ trả `409 VERSION_CONFLICT`, không ghi đè. |
+| POST `/cvs/{cv_id}/replace` | Sinh viên, chủ CV. Multipart `title,expected_version,file` (PDF ≤ 2 MiB, ≤ 30 trang, có lớp chữ, ≤ 20.000 ký tự). | 200 `DocumentOut` tăng `version` thêm 1; sai PDF trả 413/415/422, sai phiên bản trả `409 VERSION_CONFLICT`. |
 | POST `/job-versions/{job_id}` | Reviewer của bản demo. Nội dung JD, giờ hết hạn ISO 8601 có múi giờ, `salary`, `allowance`, `experience`, `fee`. | 201 tạo một phiên bản. Mã phiên bản và trạng thái do máy chủ sinh. |
 
-Ví dụ hồ sơ đủ đầu vào là `{"skills":"Python, SQL","major":"Công nghệ thông tin"}`. Backend lấy tin đã duyệt và còn hạn từ SQLite. Các cờ duyệt/công khai, danh mục và ngưỡng do server xác định. BGE-M3 xếp hạng, Qwen3.5 9B cung cấp trích dẫn. Ngưỡng thử là 0,70. Hồ sơ thiếu nhóm trường trả `profile_incomplete`; không có tin trả `no_eligible_jobs` hoặc `no_match`; dịch vụ nhúng lỗi trả `embedding_unavailable`. Khi chỉ phần giải thích lỗi hoặc thiếu căn cứ, kết quả vẫn giữ điểm và hạng. Hai trường học tập và thời lượng được lưu cùng lượt chạy nhưng chưa tham gia xếp hạng.
+Ví dụ hồ sơ đủ đầu vào là `{"skills":"Python, SQL","major":"Công nghệ thông tin"}`. Hồ sơ cần ít nhất một trường ở mỗi nhóm `skills/experience` và `major/interest`. API lấy danh mục, ngưỡng và thời điểm so sánh từ máy chủ. BGE-M3 xếp hạng, Qwen3.5 9B chọn đoạn trích để giải thích. Ngưỡng mặc định **0,70** trong code hiện hành. Ngưỡng **0,63** dùng ở lượt dev cũ để so sánh. B sẽ chốt ngưỡng từ 30 CV dev rồi A mới tích hợp cấu hình cho nghiệm thu.
+
+| Trạng thái | Khi nào trả về |
+|---|---|
+| `profile_incomplete` | Thiếu ít nhất một nhóm trường. `missing` liệt kê nhóm còn thiếu. |
+| `no_eligible_jobs` | Danh mục chưa có phiên bản JD đã duyệt và còn hạn. |
+| `no_match` | Có danh mục hợp lệ và mọi tin đều dưới ngưỡng. |
+| `embedding_unavailable` | Dịch vụ nhúng không sẵn sàng. |
+| `ok` | Có tối đa 5 tin. Mỗi tin có hạng, cosine, mã, phiên bản và trạng thái giải thích. |
+
+Trạng thái giải thích gồm `grounded`, `insufficient_evidence` và `unavailable`. Hai trạng thái cuối giữ điểm, hạng và để `reason/evidence` là `null`. Metadata `education` gồm `status` (`student` hoặc `recent_graduate`), `year` và `is_final_year`. Cả ba khóa phải hiện diện khi gửi `education`; hai khóa sau được phép `null` và bắt buộc là `null` với `recent_graduate`. API giữ các khóa này khi chuyển sang B. `work_experience` gồm `operator` (`eq`, `gt`, `lt`) và `months`. Hai nhóm metadata được lưu cùng lượt. Đầu vào nhúng hiện dùng bốn trường văn bản chuyên môn. Giữ giới tính mô phỏng và quê quán ở dữ liệu đánh giá công bằng, bên ngoài request gợi ý.
+
+Từ cập nhật 09/12, phần giải thích dùng thêm bước kiểm ngữ nghĩa của B sau khi tìm thấy hai đoạn nguyên văn. Chỉ trả `grounded` khi checker trả boolean `supported=true` đúng schema. Checker từ chối thì trả `insufficient_evidence`; lỗi dịch vụ hoặc sai schema thì trả `unavailable`, giữ điểm và hạng. Đây là kiểm chứng lý do cục bộ, không phải kết luận CV đáp ứng toàn bộ JD. Ngưỡng 0,65 trong gói dev 08/12 chưa khóa và chưa thay mặc định 0,70 của API.
 
 Phiên bản mới bắt đầu ở `pending_screening`. Khi đã cấu hình hàm M9 và ngưỡng, backend chỉ nhận kết quả hợp lệ cho đúng mã và phiên bản. Điểm từ ngưỡng trở lên chuyển `held_for_review`, thấp hơn chuyển `pending_approval`. Chưa cấu hình hoặc kết quả lỗi thì giữ `pending_screening`. Bản đã công khai còn hạn vẫn được gợi ý khi bản mới chờ xử lý. Luồng duyệt/chuyển công khai của CK08 cần quyền chuyên viên và phần nối tiếp của nhóm. Hai tin công khai lúc khởi tạo là dữ liệu mô phỏng.
+
+### Chuyển bảng JD sang JSON để nhập thử
+
+A nhập từ sheet `Tin_tuyen_dung`. Giữ mã phiên bản do backend sinh, hạn theo ISO 8601 có múi giờ và ghi riêng nguồn gốc trường bị mô phỏng. Sheet nhãn và nhật ký mã phục vụ đánh giá. Các cột này nằm ngoài phần JSON gửi sang bộ chấm. Xem [data card](data-card.md) để đối chiếu mã cũ và mã mới.
+
+| Excel | JSON và quy tắc |
+|---|---|
+| Tên vị trí, doanh nghiệp, loại vị trí, mô tả, yêu cầu | `title, employer, job_type, description, requirements`. Mô tả và yêu cầu tối đa 600 ký tự mỗi trường. `requirements` có thêm giới hạn 2.000 byte UTF-8. |
+| Địa điểm, thời lượng làm việc, hạn, kênh nộp | `location, work_mode, expires_at, apply_channel`. Cần ít nhất một trong `location` và `work_mode`. Giữ nguyên độ chính xác của ngày nguồn; mốc giờ của fixture cần có quy ước ghi trong data card. |
+| Lương, phụ cấp | `salary`, `allowance` theo `Pay`. Trạng thái `specified` cần một hoặc cả hai đầu mút là số nguyên không âm. Quy đổi “2,5 triệu đồng/tháng” thành `2500000`, `currency="VND"`, `period="tháng"`. Với `negotiable` hoặc `not_stated`, bỏ trống đầu mút hoặc gửi `null`. |
+| Yêu cầu kinh nghiệm | `experience.status` là `not_required`, `preferred`, `required` hoặc `not_stated`. Điền `min_months` bằng số nguyên không âm khi có mốc tháng và được mô tả là ưu tiên hoặc bắt buộc. Với `not_required` và `not_stated`, bỏ `min_months` hoặc gửi `null`. |
+| Khai báo phí và chi tiết | `fee.status` là `yes`, `no` hoặc `unknown`. Trạng thái `yes` cần `note`. Cần phân biệt học phí tự chọn và khoản bắt buộc trong tuyển dụng. |
+
+Nhập thử một JD mô phỏng ở `POST /job-versions/JD-TEST-01` bằng khóa reviewer:
+
+```json
+{
+  "title": "Thực tập sinh phân tích dữ liệu",
+  "employer": "Doanh nghiệp mô phỏng",
+  "job_type": "Thực tập",
+  "description": "Hỗ trợ làm sạch dữ liệu và lập báo cáo.",
+  "requirements": "Biết Excel hoặc SQL.",
+  "location": "Hà Nội",
+  "expires_at": "2027-01-20T23:59:59+07:00",
+  "apply_channel": "Nội bộ demo",
+  "fee": {"status": "unknown"},
+  "salary": {"status": "not_stated"},
+  "allowance": {"status": "not_stated"},
+  "experience": {"status": "not_required"}
+}
+```
+
+Chọn hạn còn hiệu lực theo đồng hồ môi trường test. Launcher hiện không cấu hình screener, nên phản hồi dự kiến của request hợp lệ là `201`, `state=pending_screening`, `published=false`. Để B đo offline, dùng danh mục fixture đã khóa trạng thái, mốc ngày, phiên bản và hash đầu vào. Lượt chạy trên web phải đi qua danh mục được duyệt của backend.
 
 ## Luồng ghi bắt buộc
 
@@ -65,13 +114,33 @@ Phiên bản mới bắt đầu ở `pending_screening`. Khi đã cấu hình h�
 
 Hai công cụ đọc: `{"name":"get_cv","arguments":{"document_id":1}}` và `get_jd` tương ứng ID 3. Công cụ ghi: `create_application`, arguments giống POST applications; thiếu xác nhận trả 409. Không có công cụ SQL, shell, gửi email, cấp quyền hoặc tạo xác nhận cho agent. Chỉ luồng UI trực tiếp gọi `/confirmations`.
 
+### Phần cần hoàn thiện theo SRS v0.2
+
+| Phạm vi | Chuẩn nghiệm thu và việc còn lại |
+|---|---|
+| UR 02 · tin theo phiên bản | Bản A kiểm đủ trường khi nộp hoặc trả 422. Bổ sung lưu nháp riêng và quyền chuyên viên duyệt. Kiểm phục hồi đúng bản đã xác nhận lưu và hành vi khi V2 chờ hoặc bị từ chối, theo TC-19–TC-21. |
+| UR 03 · ứng tuyển | Công cụ ghi của bản A hiện tạo bản ghi ứng tuyển mô phỏng theo `documents.id`, trả 409 cho lượt gửi trùng. SRS yêu cầu công cụ chỉ lưu nháp sau xác nhận, sau đó sinh viên dùng UI để gửi. Cần liên kết theo mã JD gốc và khi gửi lại sau lỗi mạng trả mã, thời điểm của đơn gốc. Đối chiếu TC-07, TC-10–TC-12. |
+| UR 04 · khảo sát việc làm | Bổ sung hợp đồng phản hồi theo đợt, thứ tự nhận, chọn phản hồi hợp lệ mới nhất và báo cáo. Xem FR-13–FR-14, TC-22–TC-23 trong [SRS](srs.md). |
+
 ## Hợp đồng gắn dịch vụ AI của B
 
 Factory `create_app(database_path, ai=service)` nhận đối tượng Python có hai phương thức đồng bộ:
 
-- `evaluate(cv: dict, jd: dict) -> dict`: trả đúng `EvaluationResult` trong `app/models.py`: score 0..100, criteria có criterion/label/cv_evidence/explanation, suggestions, model_id, rubric_version, mode. Nhãn `met|partial|insufficient_evidence`; bằng chứng của met/partial phải trích nguyên văn từ CV. Thiếu nhắc đến không chứng minh thiếu năng lực. Backend lưu kết quả kèm ID, phiên bản CV/JD tại thời điểm chấm. **Thang 0..100 là lựa chọn giao diện bản A, cần C/B chốt OD-07 trước gán nhãn.**
+- `evaluate(cv: dict, jd: dict) -> dict`: trả đúng `EvaluationResult` trong `app/models.py`: score 0..100, criteria có criterion/label/cv_evidence/explanation, suggestions, model_id, rubric_version, mode. Nhãn `met|partial|insufficient_evidence`; bằng chứng của met/partial phải trích nguyên văn từ CV. Backend lưu ID và phiên bản CV/JD tại thời điểm chấm. Thang 0..100 thuộc kết quả chấm cặp, còn `similarity` của gợi ý là cosine.
 - `answer(question: str, sources: list[dict]) -> dict`: trả `AnswerOut`. Nguồn chỉ gồm tối đa 10 JD/source được phép, không bao gồm CV. Citation gồm document_id/version/section/quote; bản A chỉ nhận `section="document"` và kiểm quote có thật trong tài liệu đúng phiên bản. `abstained=true` phải có citations rỗng; trả lời phải có citations. **Đây chưa phải RAG phân mảnh cấu trúc M7**; B bổ sung registry section/chunk ổn định và kiểm chứng mục trước khi mở rộng hợp đồng.
 
 B phải đặt timeout hữu hạn, prompt đủ 4 phần và nhiệt độ có lý do; không tự gọi công cụ ghi trong adapter. Timeout/ConnectionError thành 503, schema/JSON lỗi thành 502, không lưu kết quả lỗi. `mode=cloud` hiện bị từ chối; không đọc/gửi khóa OpenRouter. JSON đúng và quote đúng chỉ là kiểm định dạng/nguồn, chưa chứng minh câu trả lời đúng hoặc fairness. Test provider giả chỉ dùng để kiểm hợp đồng, không đóng vai mô hình thật.
 
 Tham khảo chính thức khi triển khai: [FastAPI security](https://fastapi.tiangolo.com/tutorial/security/first-steps/), [testing](https://fastapi.tiangolo.com/tutorial/testing/), [CORS](https://fastapi.tiangolo.com/tutorial/cors/), [SQLite transactions](https://www.sqlite.org/lang_transaction.html).
+
+## Cổng tuyển dụng bổ sung (10/12/2026)
+
+| Endpoint | Vai trò | Mô tả ngắn |
+|---|---|---|
+| `GET /api/v1/public/jobs` | Công khai (chỉ đọc) | Trả danh mục tin đã duyệt và còn hạn; hỗ trợ lọc server-side `q`, `location`, `job_type` và phân trang `limit`/`offset`. |
+| `GET /api/v1/jobs` | Đã đăng nhập | Cùng bộ lọc server-side `q`, `location`, `job_type` và phân trang cho phiên đã đăng nhập. |
+| `POST /api/v1/jobs/{job_id}/apply` | `student` | Gửi CV (`cv_id`, `job_version`) tới tin đã duyệt còn hạn; lưu bản chụp `cv_text_snapshot` tại thời điểm nộp, chống trùng `409`. |
+| `GET /api/v1/job-applications` | Đã đăng nhập | Sinh viên xem đơn của mình; nhà tuyển dụng xem đơn thuộc tin mình đăng kèm `cv_text_snapshot`; admin xem toàn bộ. |
+| `PUT /api/v1/job-applications/{id}/status` | `reviewer` (chủ tin) / `admin` | Cập nhật trạng thái đơn: `submitted`, `reviewing`, `shortlisted`, `rejected`. |
+| `GET /api/v1/job-versions` | `reviewer` / `admin` | Xem danh sách phiên bản tin đã nộp cùng trạng thái và điểm sàng lọc M9 (`reviewer` chỉ thấy tin của mình). |
+| `POST /api/v1/job-versions/{job_id}/{version}/decision` | `admin` | Duyệt đăng (`approved`) hoặc từ chối (`rejected`) phiên bản tin tuyển dụng. |

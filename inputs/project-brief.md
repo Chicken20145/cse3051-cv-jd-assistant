@@ -1,5 +1,7 @@
 # Approved scope for SRS drafting
 
+> Historical input for the November v0.1 draft. For current CK08 requirements and the four-person team, see [SRS v0.2](../docs/srs.md) and the [active team plan](../docs/team-plan.md).
+
 ## Context and ownership
 
 CSE3051, Các công cụ trong AI; lecturer TS. Nguyễn Văn Tánh. Three-week group project. Three people remain: A (the user, system RAM 16 GB) owns web UI/FastAPI/database/permissions/tool confirmation/Git-CI; B (system RAM 24 GB) owns local AI/scoring/RAG/decision-model integration; C separately requests and owns SRS/rubric/gold data/evaluation/ROI/team records. All three must explain the product. Real names, group number, actual assignment/deadline dates, starter ZIP contents and topic-specific page are not supplied; list them as open items, do not invent them.

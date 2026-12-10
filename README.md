@@ -1,15 +1,25 @@
-# CSE3051 · Trợ lý CV–JD và hỏi đáp quy chế
+# CK08 · Gợi ý việc làm và hỏi đáp JD, quy chế thực tập
 
-Repo nhóm 3 người, dự án 3 tuần. **A**: web/FastAPI/SQLite/quyền/CI (16 GB RAM hệ thống). **B**: Ollama/AI/RAG/M9 (24 GB RAM). **C**: SRS, dữ liệu vàng, đánh giá, quản trị và hồ sơ nhóm.
+Đồ án CSE3051 · TS. Nguyễn Văn Tánh · Nhóm 4 thành viên. Web dùng hồ sơ mô phỏng để gợi ý tối đa 5 vị trí, giải thích bằng đoạn trích CV–JD và thử luồng ứng tuyển nội bộ qua xác nhận một lần.
 
-Phần A đã có API và giao diện demo: nhập văn bản/PDF có chữ, đọc CV đúng chủ, JD dùng chung, công cụ đọc, ứng tuyển mô phỏng có xác nhận dùng một lần, nhật ký và thống kê. Mục **Gợi ý việc làm** nối Ollama cục bộ qua BGE-M3 và Qwen3.5 9B. Luồng chấm cặp CV–JD và hỏi đáp vẫn cần adapter riêng của B.
+## Tiến độ ngày 05/12/2026
+
+| Luồng | Đã có | Việc tiếp theo |
+|---|---|---|
+| Web, API, SQLite và quyền | Bản demo, nhập văn bản/PDF có chữ, quyền xem CV, ứng tuyển mô phỏng, nhật ký và thống kê | A thử ánh xạ Excel sang JSON và kiểm tra luồng nộp phiên bản JD ở cơ sở dữ liệu test |
+| Gợi ý việc làm | API dùng BGE-M3 để xếp hạng. Code có luồng gọi Qwen3.5 9B để lấy đoạn trích CV–JD | A và B kiểm chứng giải thích có căn cứ bằng Qwen trên web. B chạy 30 CV dev, C chấm và B khóa ngưỡng trước khi chạy 30 CV giữ riêng |
+| Hỏi đáp (M7) | Có hợp đồng API và adapter thử Ollama trên nhánh B | B bổ sung chia đoạn theo mục và số đo truy xuất. D soạn 5 câu thử kèm nguồn để cả hai chạy pilot |
+| Sàng lọc tin (M9) | API đã có trạng thái chờ sàng lọc và cổng nhận kết quả theo phiên bản | B và C chốt nhãn, chi phí hai loại sai và ngưỡng trên dev. A nối bộ chấm qua API khi hợp đồng đầu vào đã chốt |
+| Ứng tuyển và khảo sát theo SRS | Bản A có ứng tuyển mô phỏng với mã xác nhận và ràng buộc chống trùng | A tách lưu nháp của agent khỏi thao tác gửi của sinh viên và bổ sung tra cứu khi gửi lại. A và C triển khai khảo sát theo đợt và báo cáo UR 04 |
+
+Bộ mở rộng có **200 JD và 62 CV mô phỏng**. 62 CV gồm 30 dev, 30 giữ riêng và 2 ca thiếu dữ liệu. B chạy dev ngay với bộ hiện có. Các chỉ tiêu nghiệm thu và trạng thái bằng chứng nằm trong [checklist](docs/teacher-checklist.md).
 
 ## Chạy trên máy sạch bằng 5 lệnh
 
-Cần Git và Python **3.13** có sẵn, Internet để clone/cài dependency. Không cần Node, Docker, khóa cloud hoặc Ollama cho phần A. Windows PowerShell:
+Cần quyền đọc repo GitHub, Git, Python **3.13** và Internet để tải mã và thư viện. Các lệnh hiện lấy nhánh demo của A, nơi đã có luồng CK08. Chạy trong Windows PowerShell.
 
 ```powershell
-git clone https://github.com/Chicken20145/cse3051-cv-jd-assistant.git
+git clone --branch feat/ck08-recommendation-demo https://github.com/Chicken20145/cse3051-cv-jd-assistant.git
 cd cse3051-cv-jd-assistant
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements.lock
@@ -18,9 +28,9 @@ python -m venv .venv
 
 Linux/macOS: hai lệnh cuối lần lượt dùng `.venv/bin/python -m pip install --only-binary=:all: -r requirements.lock` và `.venv/bin/python -m app.run`.
 
-Mở **http://127.0.0.1:8000/**; Swagger ở **http://127.0.0.1:8000/docs**. Lần đầu, launcher sinh 2 CV + 2 JD tổng hợp và 4 khóa ngẫu nhiên tại `var/demo-credentials.json`. Mở tệp này **trên máy của bạn**, dùng khóa `student_a` để thử luồng CV/ứng tuyển, `reviewer` để nhập JD/nguồn, `admin` để xem audit/thống kê. Không đưa tệp credentials vào Git, ảnh nộp bài hay hội thoại. Chạy lại giữ nguyên dữ liệu và khóa; khóa demo hết hạn sau 7 ngày.
+Mở [trang demo](http://127.0.0.1:8000/) hoặc [Swagger](http://127.0.0.1:8000/docs). Lần đầu, launcher tạo 2 CV và 2 JD trong kho tài liệu, thêm 2 tin đã duyệt trong danh mục CK08 và tạo 4 khóa trong `var/demo-credentials.json`. Mở tệp trên máy demo và chọn khóa `student_a`, `reviewer` hoặc `admin` tùy luồng cần thử. Khóa hết hạn sau 7 ngày. Giữ tệp này trong thư mục cục bộ.
 
-Gợi ý cần Ollama ở `127.0.0.1:11434` với `bge-m3:latest` và `qwen3.5:9b`. Khi chỉ có BGE-M3, tin vẫn được xếp hạng và trang báo nếu lý do tạm thời chưa có. Ba tình huống mẫu có thể thử khi máy chưa có Ollama. Chỉ nhập hồ sơ mô phỏng vào bản demo.
+Web và ba tình huống mẫu chạy được khi máy chưa cài Ollama. Để chạy gợi ý thật, dùng Ollama cục bộ ở `127.0.0.1:11434`, `bge-m3:latest` để xếp hạng và `qwen3.5:9b` để giải thích. Khi phần giải thích thiếu căn cứ hoặc model sinh chưa sẵn sàng, API vẫn trả các tin đã xếp hạng. Xem [hướng dẫn chạy demo](docs/deployment.md).
 
 ## Kiểm tra
 
@@ -30,13 +40,16 @@ Gợi ý cần Ollama ở `127.0.0.1:11434` với `bge-m3:latest` và `qwen3.5:9
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-Test dùng SQLite riêng cho từng ca; không cần mô hình và không đo chất lượng AI. Commit `186bd43` lưu 40 ca API trước mã triển khai. Bộ hiện tại bổ sung kiểm tra hợp đồng AI, phiên bản nguồn, công cụ repo và launcher; xem [bằng chứng](docs/evaluation.md).
+Test dùng SQLite riêng theo ca và dịch vụ giả lập ở những điểm cần kết quả AI cố định. Commit `186bd43` ghi 40 ca API trước phần triển khai. Đọc [bằng chứng kỹ thuật và kết quả đánh giá](docs/evaluation.md).
 
-## Tài liệu và bước làm tiếp
+## Tìm tài liệu
 
-- [SRS Markdown](docs/srs.md), [SRS Word](docs/SRS_CSE3051_v0.1.docx), [spec và ca biên](spec.md).
-- [Hợp đồng API cho A/B](docs/api.md), [kiến trúc và DB](docs/architecture.md), [cài đặt/vận hành](docs/deployment.md).
-- [Đối chiếu tiêu chí thầy](docs/teacher-checklist.md), [kế hoạch 3 tuần](docs/team-plan.md).
-- [Dữ liệu](docs/data-card.md), [chỉ số](docs/metrics.md), [quản trị nháp](docs/ho_so_quan_tri.md), [ROI nháp](docs/roi.md), [hồ sơ nhóm cần lập thật](docs/team-records.md), [khai báo AI](docs/khai_bao_ai.md).
+| Cần xem | Tài liệu |
+|---|---|
+| Yêu cầu sản phẩm và ca biên | [SRS v0.2 CK08](docs/srs.md) · [Spec thực thi](spec.md) |
+| Luồng dữ liệu, API và demo | [Kiến trúc](docs/architecture.md) · [Hợp đồng API](docs/api.md) · [Cài đặt và vận hành](docs/deployment.md) |
+| Dữ liệu, cách đo và kết quả | [Data card](docs/data-card.md) · [Chỉ số](docs/metrics.md) · [Đánh giá](docs/evaluation.md) |
+| Chia việc và bàn giao | [Kế hoạch nhóm](docs/team-plan.md) · [Checklist của thầy](docs/teacher-checklist.md) · [Hồ sơ nhóm](docs/team-records.md) |
+| Quyền, rủi ro và việc dùng AI | [Hồ sơ quản trị](docs/ho_so_quan_tri.md) · [ROI](docs/roi.md) · [Khai báo AI](docs/khai_bao_ai.md) |
 
-Chưa có starter ZIP/trang đề tài chi tiết của thầy để đối chiếu; tên thật, mã nhóm, hạn nộp và tài khoản GitHub của B/C/GV còn thiếu. Chưa phát hành `v1.0`; không coi phần A là toàn bộ M1–M9 đã nghiệm thu. Mọi thay đổi sau khởi tạo đi qua PR **<200 dòng thêm+xóa**, CI xanh và một người duyệt; không tự merge.
+Phân công chi tiết A–B–C–D nằm ở kế hoạch nhóm. Bản [SRS Word v0.1](docs/SRS_CSE3051_v0.1.docx) được lưu làm lịch sử. Khi thay đổi, chia PR thành các phần dưới **200 dòng thêm+xóa**, chờ CI xanh và một người duyệt. Dùng checklist để xác nhận đủ hồ sơ trước khi tạo release `v1.0`.

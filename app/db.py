@@ -70,6 +70,22 @@ CREATE TABLE IF NOT EXISTS audit_events(
  status INTEGER NOT NULL CHECK(status BETWEEN 100 AND 599),
  created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS job_applications(
+ id INTEGER PRIMARY KEY,
+ user_id INTEGER NOT NULL REFERENCES users(id),
+ employer_owner_id INTEGER NOT NULL REFERENCES users(id),
+ job_id TEXT NOT NULL,
+ job_version INTEGER NOT NULL CHECK(job_version>0),
+ cv_id INTEGER NOT NULL REFERENCES documents(id),
+ cv_version INTEGER NOT NULL CHECK(cv_version>0),
+ job_title TEXT NOT NULL,
+ employer TEXT NOT NULL,
+ cv_title TEXT NOT NULL,
+ cv_text_snapshot TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN ('submitted','reviewing','shortlisted','rejected')),
+ created_at REAL NOT NULL,
+ UNIQUE(user_id,job_id,job_version,cv_id)
+);
 """
 
 

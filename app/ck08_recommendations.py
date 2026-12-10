@@ -118,7 +118,7 @@ def register_recommendations(api: FastAPI, path, User, clock, recommender, thres
         require_role(user, "student")
         now = clock()
         as_of = datetime.fromtimestamp(now, timezone.utc)
-        profile = {key: value for key, value in body.model_dump(exclude_none=True).items() if value}
+        profile = {key: value for key, value in body.model_dump().items() if value is not None and value != ""}
         missing = [key for key, fields in (
             ("skills_or_experience", ("skills", "experience")),
             ("major_or_interest", ("major", "interest")),

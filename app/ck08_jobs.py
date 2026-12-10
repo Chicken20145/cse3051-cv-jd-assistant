@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
 from app.db import connect
@@ -100,6 +100,19 @@ class JobSubmission(StrictModel):
     published: Literal[False]
 
 
+class JobDecisionInput(StrictModel):
+    decision: Literal["approved", "rejected"]
+    reason: Annotated[str, Field(max_length=300)] | None = None
+
+    @field_validator("reason", mode="after")
+    @classmethod
+    def clean_reason(cls, value):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 def current_jobs(db, now):
     rows = db.execute("""
         SELECT j.job_id, j.version, j.data_json
@@ -161,6 +174,86 @@ def screen_version(path, job, screen, threshold):
 def register_job_versions(api: FastAPI, path, User, clock, screen, threshold):
     if screen is not None and (type(threshold) not in (int, float) or not 0 <= threshold <= 1):
         raise ValueError("Configure an M9 threshold from 0 to 1 before enabling the screener")
+    Limit, Offset = Annotated[int, Query(ge=1, le=100)], Annotated[int, Query(ge=0)]
+
+    @api.get("/api/v1/job-versions", tags=["Recruitment"])
+    def list_job_versions(user: User, state: str | None = None, q: str | None = None,
+                          limit: Limit = 50, offset: Offset = 0):
+        if user["role"] not in ("reviewer", "admin"):
+            fail(403, "FORBIDDEN", "Chỉ nhà tuyển dụng hoặc quản trị viên mới được xem danh sách tin nộp.")
+        where, args = [], []
+        if user["role"] == "reviewer":
+            where.append("owner_id=?")
+            args.append(user["id"])
+        if state:
+            states = [s.strip() for s in state.split(",") if s.strip()]
+            if len(states) == 1:
+                where.append("state=?")
+                args.append(states[0])
+            elif states:
+                where.append(f"state IN ({','.join('?' * len(states))})")
+                args.extend(states)
+        clause = (" WHERE " + " AND ".join(where)) if where else ""
+        kw = (q or "").strip().casefold()
+        with connect(path) as db:
+            if kw:
+                rows = db.execute(
+                    "SELECT job_id, version, owner_id, expires_at, state, data_json, screening_json "
+                    "FROM job_versions" + clause + " ORDER BY job_id, version DESC",
+                    args,
+                ).fetchall()
+            else:
+                total = db.execute("SELECT COUNT(*) FROM job_versions" + clause, args).fetchone()[0]
+                rows = db.execute(
+                    "SELECT job_id, version, owner_id, expires_at, state, data_json, screening_json "
+                    "FROM job_versions" + clause + " ORDER BY job_id, version DESC LIMIT ? OFFSET ?",
+                    [*args, limit, offset],
+                ).fetchall()
+        items = [
+            {
+                "job_id": r["job_id"], "version": r["version"], "owner_id": r["owner_id"],
+                "expires_at": r["expires_at"], "state": r["state"],
+                "data": json.loads(r["data_json"]),
+                "screening": json.loads(r["screening_json"]) if r["screening_json"] else None,
+            }
+            for r in rows
+        ]
+        if kw:
+            items = [
+                item for item in items
+                if kw in f"{item['job_id']} {item['data'].get('title', '')} {item['data'].get('employer', '')}".casefold()
+            ]
+            total = len(items)
+            items = items[offset:offset + limit]
+        return {"items": items, "total": total}
+
+    @api.post("/api/v1/job-versions/{job_id}/{version}/decision", tags=["Recruitment"])
+    def decide_job_version(job_id: JobId, version: int, body: JobDecisionInput, user: User):
+        require_role(user, "admin")
+        with connect(path) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT screening_json FROM job_versions WHERE job_id=? AND version=?",
+                (job_id, version),
+            ).fetchone()
+            if row is None:
+                fail(404, "NOT_FOUND", "Không tìm thấy phiên bản tin tuyển dụng.")
+            screening = json.loads(row["screening_json"]) if row["screening_json"] else {}
+            if not isinstance(screening, dict):
+                screening = {}
+            screening["admin_decision"] = {
+                "decision": body.decision,
+                "reason": body.reason,
+                "decided_at": clock(),
+            }
+            db.execute(
+                "UPDATE job_versions SET state=?, screening_json=? WHERE job_id=? AND version=?",
+                (body.decision, json.dumps(screening, ensure_ascii=False), job_id, version),
+            )
+        return {
+            "job_id": job_id, "version": version, "state": body.decision,
+            "published": body.decision == "approved", "reason": body.reason,
+        }
 
     @api.post("/api/v1/job-versions/{job_id}", response_model=JobSubmission,
               status_code=201, tags=["Recruitment"])
