@@ -1,26 +1,40 @@
-# Hồ sơ nhóm cần lập thật — C sở hữu
+# Hồ sơ nhóm CK08
 
-Đây là hướng dẫn biểu mẫu, không phải hồ sơ cuộc họp hay đóng góp đã xảy ra. C cần tên thật/mã SV/nhóm/hạn nộp và mẫu đính kèm từ giảng viên.
+**C** tổng hợp hồ sơ. A, B và D xác nhận phần việc của mình bằng commit, PR, kết quả chạy hoặc tệp bàn giao. D tham gia từ 04/12/2026. Ghi đúng thời gian tham gia của từng người trong cam kết và nhật ký. Dùng thông tin thành viên và mẫu chính thức do giảng viên yêu cầu khi nộp.
 
-| Hồ sơ cần có | Trường cần ghi từ thực tế | Cách lưu |
+## 1. Hồ sơ cần lập từ thực tế
+
+| Hồ sơ | Nội dung mỗi bản ghi | Cách lưu |
 |---|---|---|
-| Cam kết nhóm | Thành viên, vai trò A/B/C, đầu việc, thời gian, quy tắc review/trễ hạn, xác nhận của cả ba | docs/team/cam_ket.md khi có thông tin |
-| Ít nhất 4 biên bản | Ngày/giờ, người dự, quyết định, người chịu trách nhiệm, hạn và liên kết issue/PR/bằng chứng | docs/team/hop_01.md..hop_04.md sau mỗi họp |
-| 3 nhật ký tuần | Mỗi người làm gì, commit/PR, kết quả, vướng mắc và kế hoạch tiếp | docs/team/tuan_01.md..tuan_03.md |
-| Đánh giá chéo riêng | Theo mẫu thầy, phản ánh đóng góp có bằng chứng; không công khai nhận xét cá nhân trong repo | Nộp riêng đúng yêu cầu |
-| Khai báo AI | Công cụ/model, câu hỏi/đầu việc, đầu ra giữ lại, người sửa/kiểm chứng, file và test | docs/khai_bao_ai.md |
+| Cam kết nhóm | A–B–C–D, đầu việc, mốc tham gia, cách duyệt và xác nhận của từng người | `docs/team/cam_ket.md` khi có thông tin xác nhận |
+| Ít nhất 4 biên bản họp | Thời gian thật, người tham dự, việc đã quyết, người làm, hạn và liên kết bằng chứng | `docs/team/hop_01.md` đến `hop_04.md` sau các buổi họp |
+| 3 nhật ký tuần | Công việc và kết quả từng thành viên, commit/PR, vướng mắc và việc tiếp theo | `docs/team/tuan_01.md` đến `tuan_03.md` |
+| Đánh giá chéo | Theo mẫu giảng viên và đóng góp có bằng chứng | Nộp riêng. Chỉ đưa thông tin tổng hợp phù hợp vào hồ sơ dùng chung. |
 
-## 10 câu hỏi dự kiến cho bảo vệ
+Các đường dẫn dưới `docs/team/` là tên dự kiến khi tạo hồ sơ thật. [Kế hoạch nhóm](team-plan.md) xác định người phụ trách từng việc, [checklist](teacher-checklist.md) cho biết mục nào còn chờ.
 
-1. Vì sao tách vai trò phát triển và vai trò sản phẩm? → docs/api.md.
-2. Vì sao model không được cấp quyền ghi? → app/security.py, test_agent_abuse_cannot_write.
-3. Xác nhận ràng buộc đúng tham số thế nào? → parameter_hash, prepare_confirmation, create_application.
-4. Mười yêu cầu cùng lúc có tạo trùng không? → test_ten_concurrent_retries_create_one_record.
-5. Test có trước code thật không? → commit186bd43 và docs/evidence/test-first.md.
-6. CORS và lỗi HTTP được kiểm ở đâu? → app/main.py, test_cors_denies_unlisted_origins.
-7. Bằng chứng quote đúng có đủ chứng minh RAG đúng không? → docs/api.md; cần B/C đo M7.
-8. Recall@3 có tính câu ngoài phạm vi vào mẫu số không? → docs/metrics.md.
-9. Vì sao chọn ngưỡng trên dev rồi khóa trước holdout? → docs/roi.md; B/C phải có số đo.
-10. Các hạn chế hiện tại và điều kiện dừng là gì? → docs/evaluation.md, docs/ho_so_quan_tri.md.
+## 2. Minh chứng cần thu theo người
 
-Cả ba cần giải thích sản phẩm, không chỉ phần mình. Chuyển các bằng chứng hoàn tất thành tối đa 10 slide; chưa có video/slide và không ghi đã hoàn thành.
+| Người | Minh chứng có thể bàn giao |
+|---|---|
+| **A** | PR và log CI, API và giao diện, thử phân quyền/cổng ghi, nhập dữ liệu, kết quả chạy máy sạch và bản phát hành |
+| **B** | Phiên bản model và cấu hình, lần chạy dev/holdout của Top 5 và M9, log giải thích và hỗ trợ chạy M7 |
+| **C** | URD/SRS, data card, danh mục và phiên bản dữ liệu, bảng gán nhãn, chấm Top 5, đối chiếu SQL, quản trị và ROI |
+| **D** | Phiếu 5 câu thử M7, tập dev và tập giữ riêng đã đóng phiên bản, báo cáo truy xuất/trích dẫn/từ chối và các ca sai |
+
+Mỗi minh chứng nên có mã yêu cầu hoặc ca kiểm thử, ngày chạy, người xác nhận, nhánh/commit, phiên bản dữ liệu, cấu hình, kết quả và liên kết tệp. Ghi trạng thái **chờ đo** nếu hiện mới có kịch bản. Giữ số liệu cá nhân, khóa truy cập và nhận xét đánh giá chéo trong nơi nộp phù hợp.
+
+## 3. Mười câu hỏi dự kiến khi bảo vệ
+
+1. Ai dùng web và mỗi vai được làm gì? Đối chiếu [API](api.md).
+2. Backend kiểm quyền và xác nhận ghi một lần bằng cách nào? Chỉ vào [đặc tả](../spec.md) và bằng chứng test.
+3. Khi nhiều yêu cầu ghi đồng thời, nhóm kiểm trùng thế nào? Trình bày ca đồng thời trong [đánh giá](evaluation.md).
+4. Nhóm chứng minh test có trước code như thế nào? Dùng commit `186bd43` và [bằng chứng test-first](evidence/test-first.md).
+5. Vì sao phiên bản JD mới chờ sàng lọc, và khi nào web dùng phiên bản đó? Dùng [API phiên bản JD](api.md) và [mã nguồn](../app/ck08_jobs.py).
+6. Top 5 được đo thế nào khi hệ thống trả ít hơn năm tin? Trình bày theo [hợp đồng UR01](metrics.md) và số đo đã xác nhận.
+7. Vì sao cần khóa ngưỡng trước khi dùng tập giữ riêng, và UR05 so sánh những nhóm nào? Dùng [SRS](srs.md) và cấu hình có phiên bản.
+8. RAG xử lý câu hỏi thiếu nguồn ra sao, và mẫu số `Recall@3` gồm những câu nào? Dùng bộ câu hỏi của D và [hợp đồng chỉ số](metrics.md).
+9. Vì sao M9 cần cả số giữ đúng và số giữ nhầm? Trình bày TC-16, chi phí FN/FP và [ROI](roi.md).
+10. Những giới hạn nào cần nói rõ khi demo và lúc nào phải dừng thử? Đối chiếu [đánh giá](evaluation.md) và [hồ sơ quản trị](ho_so_quan_tri.md).
+
+Chọn tối đa 10 slide và một video dự phòng 3–5 phút có phụ đề. Mỗi thành viên tập giải thích phần của mình và mối nối với phần người khác.

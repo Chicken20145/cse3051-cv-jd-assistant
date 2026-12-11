@@ -1,4 +1,3 @@
-import io
 import json
 import logging
 import os
@@ -11,11 +10,20 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
-from pypdf import PdfReader
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.auth import register_auth
+from app.ck08_jobs import register_job_versions
+from app.ck08_recommendations import register_recommendations
+from app.cv_portal import (
+    ApplicationDraftToolInput, create_application_draft,
+    ensure_job_applications_table, register_cv_portal,
+)
 from app.db import connect, initialize
+from app.pdf_import import extract_pdf_text
+from app.surveys import register_surveys
 from app.models import (
     AnswerInput, AnswerOut, ApplicationInput, ApplicationList, ApplicationOut,
     AuditList, ConfirmationOut, DocumentInput, DocumentList, DocumentOut,
@@ -28,20 +36,30 @@ from app.security import (
 )
 
 
-def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
+from ck08.recommend import recommend as recommend_local
+
+
+def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
+               recommender=recommend_local, recommendation_threshold=0.65,
+               screening=None, screening_threshold=None, recommendation_reranked=False):
     initialize(database_path)
     api = FastAPI(title="CSE3051 — CV/JD API (phần A)", version="0.1.0",
                   description="Chỉ dữ liệu tổng hợp. Ghi ứng tuyển là mô phỏng và cần xác nhận.",
                   responses={code: {"model": ErrorOut} for code in (401, 403, 404, 409, 413, 415, 422, 500, 502, 503)})
     api.state.ai = ai
     api.state.database_path = str(database_path)
-    api.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
-                       allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+    api.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
+    )
     bearer = HTTPBearer(auto_error=False)
 
     def current_user(request: Request,
                      credential: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-        user = authenticate(database_path, credential, clock())
+        user = authenticate(database_path, credential, clock(), request=request)
         request.state.actor = user["id"]
         return user
 
@@ -91,16 +109,47 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
     def health():
         return {"status": "ok", "ai_ready": api.state.ai is not None, "mode": "local_demo"}
 
+    api.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
+
     @api.get("/", include_in_schema=False)
     def home():
         return FileResponse(Path(__file__).parent / "static" / "index.html")
 
     @api.get("/api/v1/me", response_model=UserOut, tags=["Identity"])
     def me(user: User):
-        return user
+        return {"id": user["id"], "role": user["role"], "username": user.get("username")}
+
+    register_auth(api, database_path, User, clock)
+    register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold,
+                             reranked=recommendation_reranked)
+    register_job_versions(api, database_path, User, clock, screening, screening_threshold)
+    register_cv_portal(api, database_path, User, clock)
+    register_surveys(api, database_path, User, clock)
+
+    recommendation_samples = json.loads(
+        (Path(__file__).parent / "recommendation_samples.json").read_text(encoding="utf-8")
+    )
+
+    @api.get("/api/v1/demo/recommendations/{scenario}", tags=["Demo"])
+    def demo_recommendations(
+        scenario: Literal["grounded", "no-match", "insufficient-evidence"],
+        user: User,
+    ):
+        """Chỉ đọc kết quả gợi ý mẫu tổng hợp; chưa gọi mô hình."""
+        return recommendation_samples[scenario]
+
+    def _check_doc_permission(kind: str, user: dict):
+        if kind == "cv":
+            require_role(user, "student")
+        elif kind == "jd":
+            require_role(user, "reviewer", "admin")
+        else:  # kind == "source": trusted regulation source (OD-10)
+            if user["role"] == "admin" or (user["role"] == "reviewer" and user.get("trusted_curator", True)):
+                return
+            fail(403, "FORBIDDEN", "Tài khoản nhà tuyển dụng tự đăng ký không có quyền xuất bản tài liệu quy chế nguồn.")
 
     def insert_document(body, user):
-        require_role(user, "student" if body.kind == "cv" else "reviewer")
+        _check_doc_permission(body.kind, user)
         text = body.text.replace("\r\n", "\n").replace("\r", "\n")
         with connect(database_path) as db:
             cursor = db.execute("INSERT INTO documents(owner_id,kind,title,text) VALUES(?,?,?,?)",
@@ -114,30 +163,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
     @api.post("/api/v1/documents/import", response_model=DocumentOut, status_code=201, tags=["Documents"])
     def import_pdf(user: User, kind: Annotated[Literal["cv", "jd", "source"], Form()],
                    title: Annotated[str, Form(min_length=1, max_length=200)], file: Annotated[UploadFile, File()]):
-        require_role(user, "student" if kind == "cv" else "reviewer")
-        if not (file.filename or "").lower().endswith(".pdf"):
-            fail(415, "UNSUPPORTED_FILE", "Chỉ hỗ trợ PDF có lớp chữ; văn bản nhập bằng JSON.")
-        content = file.file.read(2 * 1024 * 1024 + 1)
-        if len(content) > 2 * 1024 * 1024:
-            fail(413, "PDF_TOO_LARGE", "PDF vượt giới hạn 2 MiB.")
-        if not content.startswith(b"%PDF-"):
-            fail(422, "INVALID_PDF", "PDF rỗng hoặc sai định dạng.")
-        try:
-            reader = PdfReader(io.BytesIO(content), strict=True)
-            if reader.is_encrypted or len(reader.pages) > 30:
-                fail(422, "UNSUPPORTED_PDF", "Không hỗ trợ PDF mã hóa hoặc quá 30 trang.")
-            texts = []
-            for page in reader.pages:
-                texts.append(page.extract_text() or "")
-                if sum(map(len, texts)) > 20000:
-                    fail(422, "TEXT_TOO_LONG", "Nội dung vượt giới hạn 20.000 ký tự.")
-            text = "\n".join(texts).strip()
-        except HTTPException:
-            raise
-        except Exception:
-            fail(422, "INVALID_PDF", "Không đọc được cấu trúc PDF.")
-        if not text:
-            fail(422, "PDF_NO_TEXT", "PDF không có lớp chữ; chưa hỗ trợ OCR.")
+        _check_doc_permission(kind, user)
+        text = extract_pdf_text(file)
         return insert_document(DocumentInput(kind=kind, title=title, text=text), user)
 
     @api.get("/api/v1/documents", response_model=DocumentList, tags=["Documents"])
@@ -179,9 +206,12 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
             rows = db.execute("SELECT a.*" + query + " ORDER BY a.id LIMIT ? OFFSET ?", (*args, limit, offset)).fetchall()
         return {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
 
-    @api.post("/api/v1/tools/execute", response_model=DocumentOut | ApplicationOut, tags=["Tools"])
+    @api.post("/api/v1/tools/execute", response_model=DocumentOut | ApplicationOut | dict, tags=["Tools"])
     def run_tool(body: ToolInput, user: User, request: Request):
         request.state.tool_name = body.name
+        if body.name == "create_application_draft":
+            args = ApplicationDraftToolInput.model_validate(body.arguments)
+            return create_application_draft(database_path, user, clock, args, require_confirmation=True)
         if body.name == "create_application":
             args = ApplicationInput.model_validate(body.arguments)
             return create_application(database_path, args, user, clock)
@@ -194,6 +224,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
             fail(503, "AI_UNAVAILABLE", "B chưa tích hợp AI hoặc dịch vụ không sẵn sàng; không tạo kết quả giả.")
         try:
             return getattr(api.state.ai, operation)(*args)
+        except HTTPException:
+            raise
         except (TimeoutError, ConnectionError, OSError):
             fail(503, "AI_UNAVAILABLE", "Dịch vụ AI không sẵn sàng hoặc quá thời gian chờ.")
         except Exception:
@@ -263,8 +295,46 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None):
         with connect(database_path) as db:
             row = db.execute("SELECT SUM(kind='cv') AS cv_count,SUM(kind='jd') AS jd_count FROM documents").fetchone()
             count = db.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
+            has_job_apps = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='job_applications'"
+            ).fetchone()
+            if has_job_apps:
+                count += db.execute("SELECT COUNT(*) FROM job_applications").fetchone()[0]
         return {"cv_count": row["cv_count"] or 0, "jd_count": row["jd_count"] or 0,
                 "application_count": count, "unit": "records"}
+
+    @api.get("/api/v1/admin/overview", tags=["Audit"])
+    def admin_overview(user: User):
+        require_role(user, "admin")
+        users_by_role = {"student": 0, "reviewer": 0, "admin": 0}
+        jobs_by_state = {
+            "pending_screening": 0, "held_for_review": 0, "pending_approval": 0,
+            "needs_info": 0, "approved": 0, "rejected": 0,
+        }
+        applications_by_status = {"submitted": 0, "reviewing": 0, "shortlisted": 0, "rejected": 0}
+        with connect(database_path) as db:
+            ensure_job_applications_table(db)
+            for row in db.execute("SELECT role, COUNT(*) AS c FROM users GROUP BY role"):
+                users_by_role[row["role"]] = row["c"]
+            for row in db.execute("SELECT state, COUNT(*) AS c FROM job_versions GROUP BY state"):
+                jobs_by_state[row["state"]] = row["c"]
+            for row in db.execute("SELECT status, COUNT(*) AS c FROM job_applications WHERE superseded=0 GROUP BY status"):
+                applications_by_status[row["status"]] = row["c"]
+            docs = {r["kind"]: r["c"] for r in db.execute("SELECT kind, COUNT(*) AS c FROM documents GROUP BY kind")}
+            legacy_apps = db.execute("SELECT COUNT(*) FROM applications").fetchone()[0]
+            audit_count = db.execute("SELECT COUNT(*) FROM audit_events").fetchone()[0]
+            survey_rounds = db.execute("SELECT COUNT(*) FROM survey_rounds").fetchone()[0]
+        return {
+            "users_by_role": users_by_role,
+            "jobs_by_state": jobs_by_state,
+            "applications_by_status": applications_by_status,
+            "cv_count": docs.get("cv", 0),
+            "jd_doc_count": docs.get("jd", 0),
+            "source_doc_count": docs.get("source", 0),
+            "total_applications": sum(applications_by_status.values()) + legacy_apps,
+            "audit_count": audit_count,
+            "survey_rounds": survey_rounds,
+        }
 
     return api
 

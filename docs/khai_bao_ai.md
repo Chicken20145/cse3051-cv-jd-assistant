@@ -32,4 +32,21 @@ Không đưa API key, mật khẩu, CV thật hoặc dữ liệu không được
 | A | Chưa xác nhận | Chưa có | Chưa có |
 | B | Chưa xác nhận | Chưa có | Chưa có |
 | C | Chưa xác nhận | Chưa có | Chưa có |
-`n## Repo và API phần A — 23/11/2026`nA yêu cầu tạo repo/API theo rubric; sau đó yêu cầu lời giao diện tự nhiên như website thông thường. Codex thiết kế và viết phần API bảo mật, SQLite, seed, UI, launcher, CI và kiểm thử; dùng skill api-and-interface-design, security-and-hardening, frontend-ui-engineering và ai-text-humanizer. Native Codex reviewer rà rubric và cổng quyền, phát hiện lỗi snapshot phiên bản; Codex tái hiện RED rồi sửa. Antigravity gemini-4-hydrogen-medium soạn sáu tài liệu nháp bằng bounded workflow trong worktree riêng (conversation cb7900dd-1a1b-4f09-92db-88413d571afe), không sửa code; Codex đọc lại toàn bộ, sửa ROI và cập nhật trạng thái. Bộ cuối60 ca qua tại máy A; test-first gốc186bd43. Không dùng khóa cloud/model thật; chưa thay thế phần B/C. Không có commit hoặc hồ sơ đóng góp giả cho B/C.
+
+## Repo và API phần A — 23/11/2026
+A yêu cầu tạo repo/API theo rubric; sau đó yêu cầu lời giao diện tự nhiên như website thông thường. Codex thiết kế và viết phần API bảo mật, SQLite, seed, UI, launcher, CI và kiểm thử; dùng skill api-and-interface-design, security-and-hardening, frontend-ui-engineering và ai-text-humanizer. Native Codex reviewer rà rubric và cổng quyền, phát hiện lỗi snapshot phiên bản; Codex tái hiện RED rồi sửa. Antigravity gemini-4-hydrogen-medium soạn sáu tài liệu nháp bằng bounded workflow trong worktree riêng (conversation cb7900dd-1a1b-4f09-92db-88413d571afe), không sửa code; Codex đọc lại toàn bộ, sửa ROI và cập nhật trạng thái. Bộ cuối60 ca qua tại máy A; test-first gốc186bd43. Không dùng khóa cloud/model thật; chưa thay thế phần B/C. Không có commit hoặc hồ sơ đóng góp giả cho B/C.
+
+## Ghép dữ liệu mẫu gợi ý CK08 — 26/11/2026
+
+A nối API và web cho 3 ca gợi ý mẫu của B, có AI hỗ trợ.
+
+## Nối gợi ý việc làm và phiên bản JD — 29/11/2026
+
+A yêu cầu nối API và web. Antigravity Gemini 4 Neon Medium làm form gợi ý và test giao diện trong worktree riêng. Codex làm hợp đồng API, kiểm quyền, lưu lượt gợi ý, trạng thái JD và đối chiếu dữ liệu C. Hai commit test-first là `c3c19b1` và `5acecab`. Codex kiểm diff, chạy bộ test và thử Chrome qua BGE-M3 cục bộ. Máy chưa có Qwen3.5 9B, đã kiểm cách giữ hạng khi lý do tạm thiếu. Kết quả M9 trong test dùng bộ chấm giả lập để kiểm trạng thái.
+
+## Thử ghép Ollama trên máy B — 29/11/2026
+
+Codex đối chiếu JSON hồ sơ, viết ca kiểm thử và nối bộ BGE-M3/Qwen3.5 9B của B vào launcher. Đã dùng kết quả gợi ý, chấm hồ sơ và hỏi đáp qua web cục bộ để kiểm tra đường truyền. Dữ liệu thử là hồ sơ và tin mô phỏng. Antigravity không truy cập được mã trong lượt rà chỉ đọc vì quyền chạy lệnh ở chế độ không tương tác. Kết quả này chưa xác nhận mô hình trên máy A hoặc nghiệm thu CK08.
+
+## Cập nhật 11/12/2026
+Codex trực tiếp hợp nhất mã web/API với nhánh Ollama và gói mô hình bàn giao ngày 10/12/2026, bổ sung kiểm thử hợp đồng, kiểm tra SHA-256 và đồng bộ URD/SRS v0.4. Các trợ lý Codex rà soát độc lập mã và bản tài liệu kết xuất. Không có lượt Antigravity triển khai mới trong phần việc này. Người dùng cần rà soát, hiểu và xác nhận bản bàn giao; nội dung này không thay biên bản phê duyệt của thành viên.

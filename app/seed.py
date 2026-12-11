@@ -7,6 +7,7 @@ import secrets
 import time
 from pathlib import Path
 
+from app.ck08_jobs import seed_jobs
 from app.db import connect, initialize
 from app.security import digest
 
@@ -31,6 +32,7 @@ def seed_demo(database_path, credentials_path, seed=3051):
                 if not db.execute("SELECT 1 FROM users WHERE token_hash=? AND expires_at>?",
                                   (digest(token), time.time())).fetchone():
                     raise RuntimeError("Credentials không khớp DB hoặc hết hạn; dùng thư mục demo mới.")
+            seed_jobs(db, time.time())
         return tokens
     tokens = {name: secrets.token_urlsafe(32) for name in ("student_a", "student_b", "reviewer", "admin")}
     with connect(database_path) as db:
@@ -38,8 +40,9 @@ def seed_demo(database_path, credentials_path, seed=3051):
             raise RuntimeError("Không ghi đè tài khoản hiện có. Chọn đường dẫn demo mới.")
         for uid, (name, token) in enumerate(tokens.items(), start=1):
             role = "student" if name.startswith("student_") else name
-            db.execute("INSERT INTO users VALUES(?,?,?,?)", (uid, role, digest(token), time.time() + 7*86400))
+            db.execute("INSERT INTO users(id,role,token_hash,expires_at) VALUES(?,?,?,?)", (uid, role, digest(token), time.time() + 7*86400))
         db.executemany("INSERT INTO documents VALUES(?,?,?,?,?,?)", dataset(seed))
+        seed_jobs(db, time.time())
     credentials_path.parent.mkdir(parents=True, exist_ok=True)
     # owner-only on POSIX; Windows inherits the user's workspace ACL, see deployment guide.
     fd = os.open(credentials_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

@@ -1,35 +1,38 @@
-# Đánh giá ROI theo Chi phí Lỗi & Tiêu chí Dừng (Bản nháp cho C rà soát)
+# ROI và chi phí lỗi của CK08
 
-> **Trạng thái:** **BẢN NHÁP (`Draft`)** dựa trên `docs/srs.md` (`FR-10`, `PR-05`) và `inputs/project-brief.md`. **C** sở hữu và chốt các giả định đơn vị chi phí (`OD-05`). **Không** chứa số liệu ROI, chi phí tiền tệ hay kết quả đo kiểm giả định.
+Bản ngày 05/12/2026 để **C** chốt cùng **A** và **B**. Đơn vị, trọng số, số lần chạy và ROI thực tế đang chờ số đo. Tài liệu đưa công thức để nhóm áp dụng cho cùng một kỳ và cùng khối lượng công việc.
 
-## 1. Bối cảnh triển khai & Nguyên tắc M9
-- Hệ thống đề xuất rà soát hồ sơ dựa trên ngưỡng `t` của mô hình/rubric CV–JD (`FR-10`), giữ **rà soát thủ công** và không tự động loại người thật.
-- Cấu hình cục bộ (Ollama) và đám mây (tắt mặc định) được tách biệt hành vi ngưỡng.
-- **Khóa ngưỡng trước holdout:** Ngưỡng `t` tối ưu được chọn trên tập **dev** và **khóa nguyên trạng** (đối chiếu hash/cấu hình) trước khi chạy đánh giá trên tập **holdout** (`TC-16`).
+## 1. Tính chi phí sàng lọc tin M9
 
-## 2. Công thức ROI điều chỉnh theo chi phí lỗi (`OD-05`)
-Theo yêu cầu M6 và M9, mọi phép tính phải trừ **cả hai** chi phí sai sót `FN` và `FP` với **cùng một đơn vị đo được công bố**:
+Dương tính là **tin lừa đảo theo nhãn chuẩn của tập mô phỏng**. Bộ chấm đề nghị giữ tin để rà khi điểm rủi ro `>= t`. Người có quyền quyết định việc duyệt tin.
 
-- **Định nghĩa nhãn (theo `FR-10`):**
-  - Dương tính (`+`): Cặp CV–JD đạt chuẩn rubric bằng chứng CV do C gán nhãn.
-  - `FN(t)`: Hồ sơ đạt chuẩn bị đẩy **dưới** ngưỡng `t` (bỏ sót ứng viên phù hợp).
-  - `FP(t)`: Hồ sơ thiếu bằng chứng bị đẩy **trên** ngưỡng `t` (tốn công rà soát nhầm).
-- **Hàm mục tiêu chọn ngưỡng trên tập dev:**
-  $$\min_{t} \; \text{Tổng chi phí lỗi}(t) = C_{FN} \cdot FN(t) + C_{FP} \cdot FP(t)$$
-- **Công thức ROI đề xuất (cần C điền đơn vị thống nhất):**
-  $$\text{Lợi ích ròng} = V_{\text{xử lý đúng}} - \big(C_{FN} \cdot FN(t) + C_{FP} \cdot FP(t)\big) - C_{\text{vận hành}} - C_{\text{triển khai}}$$
-  $$\text{ROI} = \frac{\text{Lợi ích ròng}}{C_{\text{triển khai}} + C_{\text{vận hành}}}$$
+| Kết quả | Cách đếm |
+|---|---|
+| **TP** | Tin lừa đảo được giữ để rà |
+| **FN** | Tin lừa đảo lọt qua bước sàng lọc |
+| **FP** | Tin hợp lệ bị giữ nhầm để rà |
+| **TN** | Tin hợp lệ qua bước sàng lọc |
 
-Tính tất cả thành phần trên cùng kỳ đánh giá; mẫu số phải >0. So sánh với quy trình thủ công cùng khối lượng. Giá trị dương dự kiến lấy điểm `>=t`, âm khi `<t`; B/C cần chốt quy tắc này trước gán nhãn và không điều chỉnh theo holdout.
+**C** chốt trước đơn vị và chi phí mỗi FN/FP. Có thể dùng phút công quy đổi nếu nhóm giải thích được cả chi phí bỏ sót và công rà nhầm trong cùng đơn vị. **B** chạy trên tập dev mô phỏng và chọn ngưỡng làm thấp nhất `C_FN × FN(t) + C_FP × FP(t)`, ghi cách chọn và khóa cấu hình trước khi mở tập giữ riêng. Trường hợp điểm bằng ngưỡng được giữ để rà.
 
-## 3. Các tham số chờ C & B quyết định
-- **Đơn vị chi phí thống nhất (`OD-05`):** Chờ C chọn (ví dụ: *phút công rà soát* hoặc *điểm chi phí quy đổi*) và ghi rõ giả định cho $V_{\text{xử lý đúng}}$, $C_{\text{vận hành}}$, $C_{\text{triển khai}}$.
-- **Tỷ trọng $C_{FN}$ và $C_{FP}$ (`OD-05`):** Chờ C & B thống nhất trước khi chạy đánh giá dev M9.
-- **Độ trễ & tài nguyên thực tế (`OD-03`):** Chờ B & A đo trên máy 24 GB / 16 GB.
+Tập **TC-16** gồm 20 tin lừa đảo mô phỏng và 280 tin hợp lệ đã xác nhận nhãn. Ghi toàn bộ TP, FN, FP, TN và tổng chi phí lỗi. Mốc đạt là giữ đúng ít nhất **18 trong 20** tin lừa đảo và giữ nhầm tối đa **14 trong 280** tin hợp lệ. Các tin chỉ có dấu hiệu nghi vấn cần được C rà căn cứ trước khi đưa vào nhãn chuẩn. Thang điểm trên áp dụng cho rủi ro JD. Top 5 và M7 có cách tính riêng tại [hợp đồng chỉ số](metrics.md).
 
-## 4. Tiêu chí dừng / Không triển khai (Phụ thuộc bằng chứng đo thật)
-Việc đề xuất sử dụng bản demo hoặc nâng cấp chỉ hợp lệ khi có số đo thực tế; **dừng** hoặc giữ rà soát hoàn toàn thủ công nếu:
-1. Tổng chi phí lỗi $(C_{FN} \cdot FN + C_{FP} \cdot FP)$ trên **holdout** làm lợi ích ròng `<= 0` (hoặc kém hơn quy trình đối chứng thủ công).
-2. Phát hiện `> 0` ca ghi trái phép trong tập kiểm thử an toàn M8, hoặc rò rỉ dữ liệu thật/bí mật.
-3. `Recall@3` (M7) hoặc chất lượng từ chối ngoài phạm vi không đạt ngưỡng chấp nhận do C/B chốt sau khi đo thật.
-4. Độ trễ cục bộ vượt ngưỡng sử dụng thực tế (`OD-03`) khi không có phương án dự phòng an toàn.
+## 2. Tính lợi ích ròng và ROI
+
+| Khoản cân đo | Cách lấy số |
+|---|---|
+| Chi phí đối chứng | Dùng cách làm thủ công trên quy mô tương đương. Ghi thời gian, công rà và chi phí lỗi theo cùng định nghĩa FP/FN. |
+| Chi phí giải pháp | Ghi chi phí triển khai, vận hành, rà thủ công còn lại và lỗi FN/FP. Tính mỗi khoản một lần. |
+| Lợi ích ròng | Chi phí đối chứng trừ chi phí giải pháp. |
+| ROI | Lợi ích ròng chia cho tổng chi phí triển khai và vận hành đã công bố, với mẫu số dương. |
+
+C lưu bảng tính, số mẫu, đơn vị và nguồn cho từng khoản. A và B ghi cấu hình máy, phiên bản mô hình và độ trễ. Nếu thiếu số đo để tính, để trạng thái **chờ đo**. D và B cung cấp kết quả M7 cho quyết định vận hành.
+
+## 3. Điều kiện dừng và rà lại
+
+- **M9** chưa đạt một trong hai mốc TC-16 hoặc chi phí kiểm thử chưa thể đối chiếu. Giữ rà tay và kiểm tra trường hợp bỏ sót, giữ nhầm.
+- **Hiệu quả** lợi ích ròng không dương theo cùng kỳ và quy mô đối chứng. Xem lại thời gian rà tay, chi phí vận hành và trọng số lỗi.
+- **An toàn** có ghi trái phép hoặc lộ khóa/dữ liệu. Áp dụng [quy trình sự cố](ho_so_quan_tri.md).
+- **Chất lượng** M7, từ chối hoặc độ trễ không đạt mốc nhóm đã khóa. Dùng kết quả của D và B để xác định phần còn thiếu trước khi thử lại.
+
+Ghi rõ người quyết định, lý do và bằng chứng cho mỗi lần chạy tại [đánh giá](evaluation.md).

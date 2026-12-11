@@ -1,60 +1,483 @@
 <!doctype html>
 <html lang="vi">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hồ sơ & việc làm</title>
-<style>
-:root{color-scheme:light;--ink:#182c28;--muted:#53645d;--line:#c6cec6;--paper:#faf9f5;--surface:#fff;--accent:#245b47}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:32px 24px 64px}header{border-bottom:2px solid var(--ink);padding-bottom:24px;margin-bottom:24px;display:flex;gap:24px;justify-content:space-between;align-items:center}h1{font:600 36px/1.2 Georgia,serif;margin:8px 0}h2{font-size:21px;margin:0 0 16px}h3{font-size:16px;margin:16px 0 8px}p{margin:8px 0}.eyebrow{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}.muted,small{color:var(--muted)}a{color:var(--accent)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}section{background:var(--surface);border:1px solid var(--line);padding:24px;margin-bottom:24px;border-radius:4px}label{display:block;font-weight:600;margin:12px 0 4px}input,textarea,select,button{font:inherit}input,textarea,select{width:100%;padding:10px 12px;border:1px solid #82948a;border-radius:3px;background:white;color:var(--ink)}textarea{resize:vertical;min-height:128px}button{border:1px solid var(--accent);background:var(--accent);color:white;padding:10px 16px;border-radius:3px;cursor:pointer;margin-top:12px}button.secondary{background:white;color:var(--accent)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #a6531e;outline-offset:3px}.row{display:flex;gap:12px;align-items:end}.row>div{flex:1}.row button{white-space:nowrap}pre{font:14px/1.6 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f4ef;border-left:3px solid #82948a;padding:16px;max-height:320px;overflow:auto}#status{min-height:32px;padding:8px 0;font-weight:600}#result:empty,#preview:empty{display:none}.notice{padding:12px 16px;background:#edf2ec;border-left:3px solid var(--accent);margin-bottom:24px}dialog{max-width:520px;width:calc(100% - 40px);padding:28px;border:1px solid var(--ink);border-radius:4px}dialog::backdrop{background:#14251e99}footer{border-top:1px solid var(--line);padding-top:20px}.chart{display:flex;align-items:flex-end;gap:24px;height:160px;border-left:1px solid var(--ink);border-bottom:2px solid var(--ink);padding:0 16px;margin:24px 0 8px}.bar{background:var(--accent);width:60px;position:relative;min-height:1px}.bar span{position:absolute;bottom:100%;width:100%;text-align:center}.legend{display:flex;gap:24px;padding-left:16px;font-size:13px}.legend span{width:60px;text-align:center}@media(max-width:760px){.grid{grid-template-columns:1fr}header{align-items:start;flex-direction:column}.row{flex-wrap:wrap}.row>div{min-width:160px}main{padding:20px 16px}section{padding:20px}h1{font-size:30px}}
-</style></head>
-<body><main>
-<header><div><div class="eyebrow">Hồ sơ & việc làm</div><h1>Tìm việc phù hợp với bạn</h1><p class="muted">Xem yêu cầu công việc và chuẩn bị hồ sơ trước khi ứng tuyển.</p></div><a href="#document-form">Thêm hồ sơ</a></header>
-<div class="notice">Bạn đang dùng bản thử nghiệm với dữ liệu mẫu. Đơn ứng tuyển sẽ không được gửi đến nhà tuyển dụng.</div>
-<section aria-labelledby="connection-title"><h2 id="connection-title">Đăng nhập</h2>
-<form id="connect-form"><div class="row"><div><label for="token">Khóa truy cập</label><input id="token" type="password" autocomplete="off" required aria-describedby="token-help"></div><button>Đăng nhập</button><button class="secondary" id="logout" type="button">Đăng xuất</button></div></form>
-<small id="token-help">Dùng khóa được cấp cho tài khoản thử nghiệm của bạn.</small><p id="identity">Bạn chưa đăng nhập.</p>
-<div id="status" role="status" aria-live="polite"></div></section>
-<div class="grid">
-<div><section><h2>Thêm hồ sơ</h2><form id="document-form">
-<label for="kind">Bạn muốn thêm gì?</label><select id="kind"><option value="cv">CV của tôi</option><option value="jd">Tin tuyển dụng</option><option value="source">Quy định thực tập</option></select>
-<label for="title">Tên hồ sơ hoặc tài liệu</label><input id="title" maxlength="200" required placeholder="CV thực tập lập trình Python">
-<label for="text">Nội dung</label><textarea id="text" maxlength="20000" placeholder="Dán nội dung vào đây…"></textarea>
-<label for="pdf">Hoặc tải tệp PDF</label><input id="pdf" type="file" accept="application/pdf,.pdf"><small>Tệp tối đa 2 MB, 30 trang. Vui lòng chọn bản PDF có thể bôi đen và sao chép chữ.</small><br><button>Lưu</button></form></section>
-<section><h2>Bạn muốn hỏi gì?</h2><form id="question-form"><label for="question">Câu hỏi về công việc hoặc thực tập</label><input id="question" required maxlength="2000" placeholder="Đợt thực tập kéo dài bao lâu?"><button>Gửi câu hỏi</button></form></section></div>
-<div><section><h2>Xem mức độ phù hợp</h2><div class="row"><div><label for="cv">CV của bạn</label><select id="cv" aria-label="CV của bạn"></select></div><div><label for="jd">Công việc</label><select id="jd" aria-label="Công việc"></select></div></div>
-<button id="refresh" class="secondary">Cập nhật danh sách</button> <button id="evaluate">Kiểm tra hồ sơ</button>
-<h3>Hồ sơ đã chọn</h3><pre id="preview"></pre><button id="prepare">Ứng tuyển thử</button><p><small>Bạn sẽ được xem lại thông tin trước khi xác nhận.</small></p></section>
-<section><h2>Thông tin của bạn</h2><div id="result" aria-live="polite"></div><button id="applications" class="secondary">Đơn ứng tuyển</button><button id="audit" class="secondary" hidden>Nhật ký hoạt động</button><button id="metrics" class="secondary" hidden>Thống kê</button>
-<div id="chart-wrap" hidden><p>Số bản ghi tổng hợp theo loại · đơn vị: bản ghi</p><small>Trục đứng bắt đầu từ 0; chiều cao biểu diễn số bản ghi hiện có.</small><div id="chart" class="chart" role="img" aria-label="Số bản ghi, gốc trục bằng 0"></div><div class="legend"><span>CV</span><span>JD</span><span>Ứng tuyển</span></div></div></section></div>
-</div>
-<dialog id="confirmation" aria-labelledby="confirm-title"><h2 id="confirm-title">Kiểm tra đơn ứng tuyển</h2><p>Bạn đang dùng hồ sơ này để ứng tuyển công việc:</p><pre id="confirm-summary"></pre><p><small>Đây là đơn thử nghiệm. Nếu để quá 5 phút, bạn cần mở lại bước này.</small></p><button id="confirm-write">Xác nhận ứng tuyển thử</button> <button id="cancel" class="secondary" autofocus>Quay lại</button></dialog>
-<footer class="muted">Dự án CSE3051 · Bản thử nghiệm <a href="/docs" target="_blank" rel="noopener">Tài liệu kỹ thuật</a></footer>
-</main><script>
-"use strict";
-const $=id=>document.getElementById(id);let token="",pending=null,documents=[];
-function status(message){$("status").textContent=message}
-function line(parent,text,tag="p"){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node}
-function docName(id){const doc=documents.find(d=>d.id===id);return doc?.title||"#"+id}
-function show(data){const box=$("result");box.replaceChildren();if(typeof data==="string"){if(data)line(box,data);return}if(data.items){if(!data.items.length){line(box,"Chưa có thông tin để hiển thị.");return}for(const row of data.items){if("cv_id" in row){line(box,docName(row.cv_id)+" → "+docName(row.jd_id),"h3");line(box,"Đơn #"+row.id+" · "+new Date(row.created_at*1000).toLocaleString("vi-VN"))}else{line(box,new Date(row.created_at*1000).toLocaleString("vi-VN")+" · "+(row.status<400?"Thành công":"Không thực hiện được")+" · "+row.action)}}return}if("text" in data){line(box,"Đã lưu: "+data.title,"h3");line(box,data.text,"pre");return}if("cv_id" in data&&!data.result){line(box,"Đã lưu đơn ứng tuyển thử.","h3");line(box,docName(data.cv_id)+" → "+docName(data.jd_id));line(box,"Mã đơn: #"+data.id);return}if(data.result){line(box,"Mức độ phù hợp: "+data.result.score+"/100","h3");for(const c of data.result.criteria){line(box,c.criterion,"h3");line(box,c.explanation);if(c.cv_evidence)line(box,c.cv_evidence,"blockquote")}for(const tip of data.result.suggestions)line(box,tip);return}if("answer" in data){line(box,data.answer);for(const c of data.citations)line(box,docName(c.document_id)+": “"+c.quote+"”","blockquote");return}if("cv_count" in data){line(box,"Có "+data.cv_count+" CV, "+data.jd_count+" tin tuyển dụng và "+data.application_count+" đơn ứng tuyển.")}}
-function invalidate(){pending=null;if($("confirmation").open)$("confirmation").close()}
-const messages={AI_UNAVAILABLE:"Chức năng này chưa sẵn sàng. Bạn có thể thử lại sau.",INVALID_AI_OUTPUT:"Chưa thể xử lý kết quả. Vui lòng thử lại sau.",CLOUD_DISABLED:"Chức năng này chưa được bật.",UNAUTHENTICATED:"Khóa truy cập không đúng hoặc đã hết hạn.",FORBIDDEN:"Tài khoản của bạn không có quyền thực hiện thao tác này.",VALIDATION_ERROR:"Thông tin chưa hợp lệ. Bạn kiểm tra lại các mục vừa nhập nhé.",CONFIRMATION_REQUIRED:"Bạn cần xem lại và xác nhận đơn trước khi tiếp tục.",INVALID_CONFIRMATION:"Lần xác nhận này không còn hiệu lực. Vui lòng mở lại đơn.",DUPLICATE_APPLICATION:"Bạn đã ứng tuyển công việc này bằng hồ sơ đã chọn.",PDF_NO_TEXT:"Không đọc được chữ trong tệp này. Hãy chọn PDF có thể sao chép chữ hoặc dán nội dung vào ô bên trên.",PDF_TOO_LARGE:"Tệp quá lớn. Vui lòng chọn PDF dưới 2 MB.",INVALID_PDF:"Tệp PDF bị lỗi hoặc không có nội dung. Bạn chọn tệp khác nhé.",UNSUPPORTED_FILE:"Hiện chỉ nhận tệp PDF. Với văn bản, bạn có thể dán trực tiếp vào ô nội dung.",UNSUPPORTED_PDF:"Không đọc được PDF có mật khẩu hoặc quá 30 trang.",TEXT_TOO_LONG:"Nội dung quá dài. Vui lòng giới hạn trong 20.000 ký tự."};
-async function api(path,options={}){if(!token)throw new Error("Bạn cần đăng nhập trước.");const headers={Authorization:"Bearer "+token,...(options.headers||{})};let response;try{response=await fetch("/api/v1"+path,{...options,headers})}catch{throw new Error("Mất kết nối. Bạn thử tải lại trang nhé.")}const data=await response.json();if(!response.ok)throw new Error(messages[data.error?.code]||"Chưa thực hiện được thao tác này. Bạn thử lại sau nhé.");return data}
-function post(path,body){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})}
-async function run(button,action){button.disabled=true;try{await action()}catch(e){status(e.message)}finally{button.disabled=false}}
-function fill(select,rows){select.replaceChildren();for(const row of rows){const option=document.createElement("option");option.value=String(row.id);option.textContent="#"+row.id+" · "+row.title;select.append(option)}}
-function preview(){const cv=documents.find(d=>d.id===Number($("cv").value));$("preview").textContent=cv?.text||"Bạn chưa có CV. Thêm hồ sơ để bắt đầu."}
-async function refresh(){invalidate();const data=await api("/documents?limit=100");documents=data.items;fill($("cv"),documents.filter(d=>d.kind==="cv"));fill($("jd"),documents.filter(d=>d.kind==="jd"));preview()}
-function pair(){const cv_id=Number($("cv").value),jd_id=Number($("jd").value);if(!cv_id||!jd_id)throw new Error("Bạn chọn một CV và một công việc trước nhé.");return{cv_id,jd_id}}
-$("connect-form").addEventListener("submit",e=>{e.preventDefault();run(e.submitter,async()=>{invalidate();token=$("token").value.trim();const user=await api("/me");$("token").value="";$("identity").textContent="Tài khoản #"+user.id+" · "+({student:"Sinh viên",reviewer:"Nhà tuyển dụng",admin:"Quản trị viên"}[user.role]);$("audit").hidden=$("metrics").hidden=user.role!=="admin";await refresh();status("Bạn đã đăng nhập.")})});
-$("logout").onclick=()=>{token="";invalidate();documents=[];$("token").value="";$("identity").textContent="Bạn chưa đăng nhập.";fill($("cv"),[]);fill($("jd"),[]);$("preview").textContent="";show("");$("audit").hidden=$("metrics").hidden=true;$("chart-wrap").hidden=true;status("Đã đăng xuất.")};
-$("document-form").addEventListener("submit",e=>{e.preventDefault();run(e.submitter,async()=>{const file=$("pdf").files[0];let data;if(file){const form=new FormData();form.set("kind",$("kind").value);form.set("title",$("title").value);form.set("file",file);data=await api("/documents/import",{method:"POST",body:form})}else{data=await post("/documents",{kind:$("kind").value,title:$("title").value,text:$("text").value})}show(data);await refresh();status("Đã lưu tài liệu #"+data.id)})});
-$("refresh").onclick=e=>run(e.currentTarget,async()=>{await refresh();status("Danh sách đã được cập nhật.")});
-$("cv").onchange=()=>{invalidate();preview()};$("jd").onchange=invalidate;
-$("evaluate").onclick=e=>run(e.currentTarget,async()=>{show(await post("/evaluations",pair()));status("Đã kiểm tra xong hồ sơ.")});
-$("prepare").onclick=e=>run(e.currentTarget,async()=>{pending=await post("/confirmations",pair());const p=pending.parameters;const cv=documents.find(d=>d.id===p.cv_id),jd=documents.find(d=>d.id===p.jd_id);$("confirm-summary").textContent="CV #"+p.cv_id+": "+(cv?.title||"")+"\nJD #"+p.jd_id+": "+(jd?.title||"");$("confirmation").showModal()});
-$("cancel").onclick=invalidate;$("confirmation").addEventListener("cancel",()=>{pending=null});
-$("confirm-write").onclick=e=>run(e.currentTarget,async()=>{if(!pending)throw new Error("Bạn cần mở lại đơn để xác nhận.");const request={...pending.parameters,confirmation_token:pending.confirmation_token};pending=null;$("confirmation").close();show(await post("/applications",request));status("Đã lưu đơn ứng tuyển thử của bạn.")});
-$("applications").onclick=e=>run(e.currentTarget,async()=>show(await api("/applications")));
-$("audit").onclick=e=>run(e.currentTarget,async()=>show(await api("/audit-events")));
-$("question-form").addEventListener("submit",e=>{e.preventDefault();run(e.submitter,async()=>show(await post("/answers",{question:$("question").value})))});
-$("metrics").onclick=e=>run(e.currentTarget,async()=>{const m=await api("/metrics");show(m);const values=[m.cv_count,m.jd_count,m.application_count],max=Math.max(1,...values);$("chart").replaceChildren();for(const value of values){const bar=document.createElement("div");bar.className="bar";bar.style.height=(value/max*120)+"px";const label=document.createElement("span");label.textContent=String(value);bar.append(label);$("chart").append(bar)}$("chart-wrap").hidden=false;$("chart").setAttribute("aria-label","Gốc trục 0; CV "+values[0]+", JD "+values[1]+", ứng tuyển "+values[2]+" bản ghi")});
-</script></body></html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hồ sơ &amp; Việc làm</title>
+  <link rel="stylesheet" href="/static/portal.css">
+  <script defer src="/static/reviewer.js"></script>
+  <script defer src="/static/admin.js"></script>
+  <script defer src="/static/portal.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#viec-lam">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m-11 0h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm5 6h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Hồ sơ &amp; Việc làm</span>
+      </a>
+      <nav class="main-nav" aria-label="Điều hướng chính">
+        <a href="#viec-lam" data-view="viec-lam">Việc làm</a>
+        <a href="#ho-so" data-view="ho-so">Hồ sơ của tôi</a>
+        <a href="#hoi-dap" data-view="hoi-dap">Hỏi đáp</a>
+        <a href="#don-ung-tuyen" data-view="don-ung-tuyen">Đơn ứng tuyển</a>
+      </nav>
+      <div class="account-bar">
+        <span id="identity" class="account-pill">Chưa đăng nhập</span>
+        <button id="open-change-password" class="btn ghost" type="button" hidden>Đổi mật khẩu</button>
+        <button id="open-auth" class="btn secondary" type="button">Đăng nhập</button>
+        <button id="logout" class="btn ghost" type="button" hidden>Đăng xuất</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container" tabindex="-1">
+    <div id="status" class="status-bar" role="status" aria-live="polite"></div>
+
+    <section id="view-viec-lam" class="view" data-view-panel="viec-lam" aria-labelledby="rec-title">
+      <div id="home-grid" class="home-grid">
+        <aside id="home-profile-panel" class="panel home-profile-panel" aria-labelledby="home-profile-title">
+          <div id="guest-login-box">
+            <div class="tab-bar" role="tablist" aria-label="Đăng nhập hoặc đăng ký">
+              <button id="home-tab-login" class="tab-btn active" type="button" aria-pressed="true">Đăng nhập</button>
+              <button id="home-tab-register" class="tab-btn" type="button" aria-pressed="false">Đăng ký</button>
+            </div>
+            <p id="home-auth-error" class="alert-box" role="alert" aria-live="assertive" hidden></p>
+            <form id="home-login-form" class="stack" style="margin-top:10px">
+              <div class="field">
+                <label for="home-username">Tên đăng nhập</label>
+                <input id="home-username" type="text" autocomplete="username" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="home-password">Mật khẩu</label>
+                <input id="home-password" type="password" autocomplete="current-password" maxlength="128" required>
+              </div>
+              <button class="btn primary" type="submit">Đăng nhập</button>
+            </form>
+            <form id="home-register-form" class="stack" style="margin-top:10px" hidden>
+              <div class="field">
+                <label for="home-reg-username">Tên đăng nhập (3–40 ký tự)</label>
+                <input id="home-reg-username" type="text" autocomplete="username" maxlength="40" required>
+              </div>
+              <div class="field">
+                <label for="home-reg-password">Mật khẩu (tối thiểu 8 ký tự)</label>
+                <input id="home-reg-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              </div>
+              <div class="field">
+                <label for="home-reg-role">Vai trò tài khoản</label>
+                <select id="home-reg-role">
+                  <option value="student">Sinh viên</option>
+                  <option value="reviewer">Nhà tuyển dụng</option>
+                </select>
+              </div>
+              <button class="btn primary" type="submit">Tạo tài khoản</button>
+            </form>
+          </div>
+          <div id="authed-profile-box" hidden>
+            <div class="panel-head">
+              <h2 id="home-profile-title">Thông tin của bạn</h2>
+            </div>
+            <div class="field">
+              <label for="cv-picker" class="sr-only">Chọn CV đã lưu</label>
+              <select id="cv-picker" aria-label="Chọn CV đã lưu"></select>
+            </div>
+            <div id="home-profile-summary" class="summary-box" aria-live="polite">
+              <p class="muted">Chưa có CV nào. Vào mục Hồ sơ của tôi để thêm CV và nhận gợi ý việc làm.</p>
+            </div>
+            <div class="actions">
+              <a id="goto-profile" class="btn secondary" href="#ho-so">Thêm hoặc sửa CV</a>
+              <button id="reanalyze-btn" class="btn ghost" type="button" hidden>Đọc lại CV</button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="home-main stack">
+          <section id="home-rec-panel" class="panel" aria-labelledby="rec-title">
+            <div class="panel-head">
+              <h1 id="rec-title">Việc làm phù hợp</h1>
+            </div>
+            <div id="rec-result" class="card-list" aria-live="polite">
+              <p class="muted">Đăng nhập và chọn CV để xem việc làm phù hợp.</p>
+            </div>
+          </section>
+
+          <section id="catalog-section" class="panel" aria-labelledby="catalog-title">
+            <div class="panel-head">
+              <div>
+                <h2 id="catalog-title">Danh mục việc làm đang mở</h2>
+                <p id="catalog-count" class="muted">Đang tải danh mục việc làm…</p>
+              </div>
+              <button id="reload-jobs" class="btn secondary" type="button">Tải lại danh mục</button>
+            </div>
+            <div class="filter-bar">
+              <div class="field">
+                <label for="job-search">Từ khóa</label>
+                <input id="job-search" type="search" list="job-search-list" placeholder="Ví dụ: intern, backend, tên công ty...">
+                <datalist id="job-search-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="job-location">Địa điểm</label>
+                <input id="job-location" type="search" list="job-location-list" placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh, Đà Nẵng...">
+                <datalist id="job-location-list"></datalist>
+              </div>
+              <div class="field">
+                <label for="job-salary">Mốc lương</label>
+                <input id="job-salary" type="search" list="job-salary-list" placeholder="Ví dụ: 5 triệu, 10 triệu, Thỏa thuận...">
+                <datalist id="job-salary-list">
+                  <option value="Thỏa thuận"></option>
+                  <option value="Từ 3 triệu"></option>
+                  <option value="Từ 5 triệu"></option>
+                  <option value="Từ 8 triệu"></option>
+                  <option value="Từ 10 triệu"></option>
+                  <option value="Từ 15 triệu"></option>
+                  <option value="Từ 20 triệu"></option>
+                  <option value="Dưới 5 triệu"></option>
+                </datalist>
+              </div>
+            </div>
+            <div id="catalog-list" class="card-list" aria-live="polite"></div>
+            <div class="pagination">
+              <button id="jobs-prev" class="btn secondary" type="button" disabled>Trang trước</button>
+              <span id="jobs-page-info" class="muted"></span>
+              <button id="jobs-next" class="btn secondary" type="button" disabled>Trang sau</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-ho-so" class="view" data-view-panel="ho-so" hidden aria-labelledby="cv-page-title">
+      <div id="student-profile-section">
+      <div class="profile-topbar panel">
+        <div class="profile-topbar-left">
+          <h2 id="cv-page-title">Hồ sơ của tôi</h2>
+          <span id="cv-version-meta" class="badge"></span>
+        </div>
+        <div class="profile-topbar-controls">
+          <label for="cv" class="sr-only">Chọn CV hiện tại</label>
+          <select id="cv" aria-label="CV của bạn"></select>
+          <button id="refresh" class="btn secondary" type="button">Làm mới</button>
+        </div>
+      </div>
+
+      <details id="add-cv-box" class="panel primary-panel" open>
+        <summary class="drawer-summary"><strong>+ Thêm CV mới</strong> <span class="muted">(PDF có lớp chữ hoặc dán văn bản)</span></summary>
+        <form id="upload-form" class="stack" style="margin-top:14px">
+          <div class="two-col">
+            <div class="field">
+              <label for="upload-pdf">Tệp CV (PDF ≤ 2 MB, ≤ 30 trang)</label>
+              <input id="upload-pdf" type="file" accept="application/pdf,.pdf">
+              <small id="pending-file-note" class="muted" hidden></small>
+            </div>
+            <div class="field">
+              <label for="upload-title">Tên CV</label>
+              <input id="upload-title" maxlength="200" placeholder="Ví dụ: CV thực tập Backend">
+            </div>
+          </div>
+          <details id="paste-cv-box">
+            <summary>Hoặc dán nội dung CV dạng văn bản</summary>
+            <div class="field" style="margin-top:8px">
+              <label for="upload-text">Nội dung CV</label>
+              <textarea id="upload-text" maxlength="20000" placeholder="Kỹ năng: Python, SQL&#10;Ngành học: Công nghệ thông tin"></textarea>
+            </div>
+          </details>
+          <div class="actions">
+            <button id="upload-submit" class="btn primary" type="submit">Thêm CV</button>
+          </div>
+        </form>
+      </details>
+
+      <div class="portal-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Thông tin của bạn</h3>
+            <button id="toggle-profile-edit" class="btn ghost" type="button">Chỉnh sửa thông tin</button>
+          </div>
+          <div id="profile-summary" class="summary-box profile-cards" aria-live="polite">
+            <p class="muted">Thêm hoặc chọn một CV để hệ thống tự động điền kỹ năng, kinh nghiệm, ngành học và định hướng.</p>
+          </div>
+          <form id="live-rec-form" class="stack edit-drawer" hidden aria-label="Chỉnh sửa thông tin tìm việc">
+            <p class="muted">Áp dụng cho tìm việc trong phiên này (không thay đổi nội dung CV đã lưu).</p>
+            <div class="two-col">
+              <div class="field"><label for="skills">Kỹ năng</label><input id="skills" name="skills" type="text" maxlength="600" placeholder="Ví dụ: Python, SQL, Git"></div>
+              <div class="field"><label for="experience">Kinh nghiệm</label><input id="experience" name="experience" type="text" maxlength="600" placeholder="Ví dụ: Đồ án web, thực tập kiểm thử"></div>
+            </div>
+            <div class="two-col">
+              <div class="field"><label for="major">Ngành học</label><input id="major" name="major" type="text" maxlength="600" placeholder="Ví dụ: Công nghệ thông tin"></div>
+              <div class="field"><label for="interest">Định hướng</label><input id="interest" name="interest" type="text" maxlength="600" placeholder="Ví dụ: Phát triển phần mềm, dữ liệu"></div>
+            </div>
+            <div class="actions">
+              <button id="load-live-rec" class="btn primary" type="submit">Áp dụng &amp; gợi ý việc làm</button>
+              <button id="cancel-profile-edit" class="btn secondary" type="button">Đóng</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3>Cập nhật CV hiện tại</h3>
+          <div id="conflict-banner" class="alert-box" hidden>
+            <p>Phiên bản CV đã thay đổi ở nơi khác. Hãy tải lại bản mới nhất trước khi lưu.</p>
+            <button id="reload-conflict-cv" class="btn secondary" type="button">Tải lại phiên bản mới nhất</button>
+          </div>
+          <form id="edit-cv-form" class="stack">
+            <div class="field"><label for="edit-cv-title">Tên CV</label><input id="edit-cv-title" maxlength="200" required></div>
+            <div class="field"><label for="edit-cv-text">Nội dung CV</label><textarea id="edit-cv-text" maxlength="20000" required></textarea></div>
+            <div class="actions">
+              <button id="save-cv-edit" class="btn primary" type="submit">Lưu phiên bản mới &amp; đọc lại CV</button>
+              <button id="cancel-cv-edit" class="btn secondary" type="button">Hủy thay đổi</button>
+            </div>
+          </form>
+          <details class="secondary-box">
+            <summary><strong>Thay thế bằng tệp PDF mới</strong></summary>
+            <form id="replace-pdf-form" class="stack" style="margin-top:12px">
+              <div class="field"><label for="replace-cv-title">Tên CV mới</label><input id="replace-cv-title" maxlength="200" required></div>
+              <div class="field"><label for="replace-cv-file">Chọn tệp PDF mới (≤ 2 MB, ≤ 30 trang)</label><input id="replace-cv-file" type="file" accept="application/pdf,.pdf" required></div>
+              <button id="replace-cv-submit" class="btn secondary" type="submit">Thay PDF &amp; đọc lại CV</button>
+            </form>
+          </details>
+          <details id="cv-preview-box" class="secondary-box">
+            <summary><strong>Xem bản CV (định dạng tài liệu / PDF)</strong></summary>
+            <iframe id="pdf-viewer" class="pdf-frame" title="Xem tệp PDF gốc" hidden></iframe>
+            <div id="cv-sheet" class="cv-sheet"></div>
+            <pre id="preview" class="preview-box" hidden></pre>
+          </details>
+        </div>
+      </div>
+      </div>
+
+      <section id="reviewer-panel" class="panel" hidden aria-labelledby="reviewer-title">
+        <h3 id="reviewer-title">Đăng tin tuyển dụng lên danh mục (Nhà tuyển dụng)</h3>
+        <form id="job-version-form" class="stack">
+          <div class="two-col">
+            <div class="field"><label for="jv-id">Mã tin (chữ/số/gạch ngang)</label><input id="jv-id" maxlength="80" placeholder="Ví dụ: tin-iot-01" required></div>
+            <div class="field"><label for="jv-title">Tiêu đề vị trí</label><input id="jv-title" maxlength="200" placeholder="Ví dụ: Thực tập sinh IoT" required></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-employer">Doanh nghiệp</label><input id="jv-employer" maxlength="200" required></div>
+            <div class="field"><label for="jv-location">Địa điểm</label><input id="jv-location" maxlength="200" placeholder="Ví dụ: Hà Nội" required></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-type">Loại hình</label><select id="jv-type"><option value="internship">Thực tập</option><option value="fulltime">Toàn thời gian</option><option value="parttime">Bán thời gian</option></select></div>
+            <div class="field"><label for="jv-work-mode">Hình thức</label><select id="jv-work-mode"><option value="onsite">Tại văn phòng</option><option value="hybrid">Hybrid</option><option value="remote">Từ xa</option></select></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-deadline">Hạn ứng tuyển</label><input id="jv-deadline" type="datetime-local" required></div>
+            <div class="field"><label for="jv-channel">Kênh nhận hồ sơ</label><input id="jv-channel" maxlength="200" value="internal" placeholder="Ví dụ: internal hoặc đường dẫn nộp" required></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-salary-status">Mức lương</label><select id="jv-salary-status"><option value="not_stated">Không nêu</option><option value="negotiable">Thỏa thuận</option><option value="specified">Nêu cụ thể</option></select></div>
+            <div class="field"><label for="jv-salary-period">Đơn vị / kỳ trả lương</label><select id="jv-salary-period"><option value="month">VND / tháng</option><option value="hour">VND / giờ</option></select></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-salary-min">Lương tối thiểu (VND)</label><input id="jv-salary-min" type="number" min="0" step="100000" placeholder="Chỉ nhập khi chọn Nêu cụ thể"></div>
+            <div class="field"><label for="jv-salary-max">Lương tối đa (VND)</label><input id="jv-salary-max" type="number" min="0" step="100000"></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-allowance-status">Phụ cấp</label><select id="jv-allowance-status"><option value="not_stated">Không nêu</option><option value="negotiable">Thỏa thuận</option><option value="specified">Nêu cụ thể</option></select></div>
+            <div class="field"><label for="jv-allowance-min">Mức phụ cấp tối thiểu (VND)</label><input id="jv-allowance-min" type="number" min="0" step="100000"></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-fee-status">Phí ứng tuyển</label><select id="jv-fee-status"><option value="no">Không thu phí</option><option value="unknown">Chưa rõ</option><option value="yes">Có thu phí</option></select></div>
+            <div class="field"><label for="jv-fee-note">Mô tả phí (bắt buộc nếu có phí)</label><input id="jv-fee-note" maxlength="200" placeholder="Ví dụ: Phí đồng phục"></div>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="jv-exp-status">Yêu cầu kinh nghiệm</label><select id="jv-exp-status"><option value="not_stated">Không nêu</option><option value="not_required">Không yêu cầu</option><option value="preferred">Ưu tiên</option><option value="required">Bắt buộc</option></select></div>
+            <div class="field"><label for="jv-exp-months">Số tháng kinh nghiệm (tùy chọn)</label><input id="jv-exp-months" type="number" min="0" step="1"></div>
+          </div>
+          <div class="field"><label for="jv-pdf-import">Nạp nhanh mô tả/yêu cầu từ PDF (tùy chọn)</label><input id="jv-pdf-import" type="file" accept="application/pdf,.pdf"></div>
+          <div class="field"><label for="jv-description">Mô tả công việc (≤ 600 ký tự)</label><textarea id="jv-description" maxlength="600" required></textarea></div>
+          <div class="field"><label for="jv-requirements">Yêu cầu ứng viên (≤ 600 ký tự)</label><textarea id="jv-requirements" maxlength="600" required></textarea></div>
+          <div class="actions">
+            <button id="jv-submit" class="btn primary" type="submit">Đăng tin (qua sàng lọc)</button>
+            <button id="jv-save-draft" class="btn secondary" type="button">Lưu nháp tin</button>
+            <button id="reload-reviewer-jobs" class="btn secondary" type="button">Tải tin đã nộp</button>
+          </div>
+        </form>
+        <div id="reviewer-drafts-list" class="card-list" style="margin-top:12px" aria-live="polite"></div>
+        <div id="reviewer-jobs-list" class="card-list" style="margin-top:12px" aria-live="polite"></div>
+        <div id="reviewer-workspace" class="workspace-section" style="margin-top:16px"></div>
+
+        <details id="reviewer-source-box" class="secondary-box">
+          <summary><strong>Thêm quy định thực tập hoặc tài liệu nguồn (cho Hỏi đáp)</strong></summary>
+          <form id="document-form" class="stack" style="margin-top:12px">
+            <div class="two-col">
+              <div class="field"><label for="kind">Loại tài liệu</label><select id="kind"><option value="source">Quy định thực tập</option><option value="jd">Tin tuyển dụng (tài liệu)</option></select></div>
+              <div class="field"><label for="title">Tiêu đề</label><input id="title" maxlength="200" required></div>
+            </div>
+            <div class="field"><label for="text">Nội dung</label><textarea id="text" maxlength="20000" placeholder="Dán nội dung hoặc chọn tệp PDF bên dưới..."></textarea></div>
+            <div class="field"><label for="pdf">Hoặc tải PDF</label><input id="pdf" type="file" accept="application/pdf,.pdf"></div>
+            <button class="btn primary" type="submit">Lưu tài liệu</button>
+          </form>
+        </details>
+      </section>
+    </section>
+
+    <section id="view-hoi-dap" class="view" data-view-panel="hoi-dap" hidden aria-labelledby="qa-title">
+      <div class="panel">
+        <h2 id="qa-title">Hỏi đáp quy chế và thực tập</h2>
+        <form id="question-form" class="stack">
+          <div class="field"><label for="question">Câu hỏi của bạn</label><input id="question" required maxlength="2000" placeholder="Ví dụ: Đợt thực tập kéo dài bao lâu?"></div>
+          <button class="btn primary" type="submit">Gửi câu hỏi</button>
+        </form>
+        <div id="qa-result" class="result-area" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="view-don-ung-tuyen" class="view" data-view-panel="don-ung-tuyen" hidden aria-labelledby="apps-title">
+      <section id="admin-panel" class="panel" hidden aria-labelledby="admin-title">
+        <div class="panel-head">
+          <h3 id="admin-title">Quản trị &amp; duyệt tin tuyển dụng</h3>
+          <div class="actions">
+            <button id="reload-admin-jobs" class="btn secondary" type="button">Tải hàng chờ duyệt tin</button>
+            <button id="audit" class="btn secondary" type="button">Nhật ký hoạt động</button>
+            <button id="metrics" class="btn secondary" type="button">Thống kê bản ghi</button>
+          </div>
+        </div>
+        <div id="admin-workspace" class="workspace-section"></div>
+        <div id="admin-jobs-list" class="card-list" style="margin-bottom:14px" aria-live="polite"></div>
+        <div id="admin-surveys-section" class="secondary-box stack" style="margin-bottom:14px"></div>
+        <div id="admin-result" class="result-area" aria-live="polite"></div>
+        <div id="chart-wrap" hidden>
+          <p>Số bản ghi tổng hợp theo loại · đơn vị: bản ghi</p>
+          <small class="muted">Trục đứng bắt đầu từ 0.</small>
+          <div id="chart" class="chart" role="img" aria-label="Số bản ghi, gốc trục bằng 0"></div>
+          <div class="legend"><span>CV</span><span>JD</span><span>Ứng tuyển</span></div>
+        </div>
+      </section>
+
+      <div id="apps-grid" class="stack">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 id="apps-title">Lịch sử đơn ứng tuyển</h2>
+            <button id="applications" class="btn secondary" type="button">Tải đơn ứng tuyển</button>
+          </div>
+          <div id="student-drafts-wrap" class="secondary-box" hidden>
+            <h3>Bản nháp đơn ứng tuyển (chưa gửi)</h3>
+            <div id="student-drafts-list" class="card-list" aria-live="polite"></div>
+          </div>
+          <div id="apps-list" class="card-list" aria-live="polite">
+            <p class="muted">Đăng nhập để xem lịch sử đơn ứng tuyển, bản nháp và khảo sát việc làm.</p>
+          </div>
+          <div id="student-surveys-wrap" class="secondary-box" hidden>
+            <h3>Khảo sát tình hình việc làm</h3>
+            <div id="student-surveys-list" class="card-list" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="auth-dialog" aria-labelledby="auth-title">
+    <h2 id="auth-title">Tài khoản</h2>
+    <div class="tab-bar" role="tablist" aria-label="Đăng nhập hoặc đăng ký">
+      <button id="modal-tab-login" class="tab-btn active" type="button" aria-pressed="true">Đăng nhập</button>
+      <button id="modal-tab-register" class="tab-btn" type="button" aria-pressed="false">Đăng ký</button>
+    </div>
+    <p id="auth-error" class="alert-box" role="alert" aria-live="assertive" hidden></p>
+    <form id="modal-login-form" class="stack" style="margin-top:10px">
+      <div class="field">
+        <label for="modal-username">Tên đăng nhập</label>
+        <input id="modal-username" type="text" autocomplete="username" maxlength="40" required>
+      </div>
+      <div class="field">
+        <label for="modal-password">Mật khẩu</label>
+        <input id="modal-password" type="password" autocomplete="current-password" maxlength="128" required>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="submit">Đăng nhập</button>
+        <button id="close-auth" class="btn secondary" type="button">Đóng</button>
+      </div>
+    </form>
+    <form id="modal-register-form" class="stack" style="margin-top:10px" hidden>
+      <div class="field">
+        <label for="modal-reg-username">Tên đăng nhập (3–40 ký tự)</label>
+        <input id="modal-reg-username" type="text" autocomplete="username" maxlength="40" required>
+      </div>
+      <div class="field">
+        <label for="modal-reg-password">Mật khẩu (tối thiểu 8 ký tự)</label>
+        <input id="modal-reg-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </div>
+      <div class="field">
+        <label for="modal-reg-role">Vai trò tài khoản</label>
+        <select id="modal-reg-role">
+          <option value="student">Sinh viên</option>
+          <option value="reviewer">Nhà tuyển dụng</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="submit">Tạo tài khoản</button>
+        <button id="close-auth-reg" class="btn secondary" type="button">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="change-password-dialog" aria-labelledby="chg-pw-title">
+    <h2 id="chg-pw-title">Đổi mật khẩu</h2>
+    <p id="chg-pw-error" class="alert-box" role="alert" aria-live="assertive" hidden></p>
+    <form id="change-password-form" class="stack">
+      <div class="field">
+        <label for="chg-current">Mật khẩu hiện tại</label>
+        <input id="chg-current" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="field">
+        <label for="chg-new">Mật khẩu mới (tối thiểu 8 ký tự)</label>
+        <input id="chg-new" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </div>
+      <div class="field">
+        <label for="chg-confirm">Xác nhận mật khẩu mới</label>
+        <input id="chg-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="submit">Cập nhật mật khẩu</button>
+        <button id="close-change-password" class="btn secondary" type="button">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="job-detail-dialog" class="job-modal" aria-labelledby="job-modal-title">
+    <div class="panel-head">
+      <div>
+        <h2 id="job-modal-title">Chi tiết việc làm</h2>
+        <p id="job-modal-employer" class="muted"></p>
+      </div>
+      <button id="close-job-modal" class="btn secondary" type="button">Đóng</button>
+    </div>
+    <div id="job-modal-body" class="stack"></div>
+    <div id="job-modal-cv-wrap" class="field" style="margin-top:14px" hidden>
+      <label for="job-modal-cv">Chọn CV để gửi</label>
+      <select id="job-modal-cv" aria-label="Chọn CV để gửi"></select>
+    </div>
+    <div id="job-modal-confirm" class="alert-box" style="margin-top:12px" hidden>
+      <p id="job-modal-confirm-text"></p>
+      <div class="actions">
+        <button id="job-confirm-send" class="btn primary" type="button">Xác nhận gửi CV</button>
+        <button id="job-confirm-cancel" class="btn secondary" type="button">Hủy</button>
+      </div>
+    </div>
+    <p id="job-modal-feedback" class="muted" role="status" aria-live="polite"></p>
+    <div class="actions" style="margin-top:14px">
+      <button id="job-apply-trigger" class="btn primary" type="button">Ứng tuyển bằng CV đang chọn</button>
+      <button id="job-save-draft" class="btn secondary" type="button" hidden>Lưu nháp đơn</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirmation" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Xác nhận đơn ứng tuyển</h2>
+    <p>Kiểm tra lại hồ sơ và tài liệu JD trước khi gửi đơn:</p>
+    <pre id="confirm-summary" class="preview-box"></pre>
+    <p><small class="muted">Xác nhận có hiệu lực 5 phút và chỉ dùng một lần.</small></p>
+    <div class="actions">
+      <button id="confirm-write" class="btn primary" type="button">Xác nhận ứng tuyển</button>
+      <button id="cancel" class="btn secondary" type="button" autofocus>Quay lại</button>
+    </div>
+  </dialog>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Hồ sơ &amp; Việc làm</span>
+      <a href="/docs" target="_blank" rel="noopener">Tài liệu API</a>
+    </div>
+  </footer>
+</body>
+</html>
