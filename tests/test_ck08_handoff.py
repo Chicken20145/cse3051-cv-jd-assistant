@@ -32,7 +32,7 @@ def test_profile_metadata_nulls_survive_api_and_saved_run(env, education):
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "no_match"
-        assert body["min_similarity"] == 0.70
+        assert body["min_similarity"] == 0.65
         assert client.get(f"/api/v1/recommendations/{body['id']}",
                           headers=auth(tokens)).json() == body
 

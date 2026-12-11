@@ -12,6 +12,7 @@ from app.db import connect
 from app.models import PositiveId, StrictModel, Title
 from app.security import fail, require_role
 from ck08.recommend import PROFILE_FIELDS, validate_profile_metadata
+from ck08.rerank import RerankingUnavailable
 
 
 ProfileText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=600)]
@@ -81,7 +82,7 @@ class RecommendationRun(StrictModel):
     mode: Literal["local"] = "local"
 
 
-def verify_results(raw, jobs, profile, threshold):
+def verify_results(raw, jobs, profile, threshold, *, reranked=False):
     if raw["status"] not in ("ok", "no_match", "embedding_unavailable"):
         raise ValueError("Unexpected status from recommender")
     results = [Recommendation.model_validate(row) for row in raw["results"]]
@@ -93,7 +94,7 @@ def verify_results(raw, jobs, profile, threshold):
         key = (result.job_id, result.version)
         job = versions[key]
         if (key in seen or result.rank != rank or result.similarity < threshold - 0.0000005
-                or (rank > 1 and result.similarity > results[rank - 2].similarity)
+                or (not reranked and rank > 1 and result.similarity > results[rank - 2].similarity)
                 or result.title != job["title"] or result.employer != job["employer"]):
             raise ValueError("Invalid ranking or job version")
         seen.add(key)
@@ -109,7 +110,7 @@ def verify_results(raw, jobs, profile, threshold):
     return results
 
 
-def register_recommendations(api: FastAPI, path, User, clock, recommender, threshold):
+def register_recommendations(api: FastAPI, path, User, clock, recommender, threshold, *, reranked=False):
     if type(threshold) not in (float, int) or not -1 <= threshold <= 1:
         raise ValueError("Recommendation threshold must be between -1 and 1")
 
@@ -134,9 +135,11 @@ def register_recommendations(api: FastAPI, path, User, clock, recommender, thres
         try:
             raw = recommender(profile, jobs, as_of.isoformat(), min_similarity=threshold)
             run = RecommendationRun(
-                status=raw["status"], results=verify_results(raw, jobs, profile, threshold),
+                status=raw["status"], results=verify_results(raw, jobs, profile, threshold, reranked=reranked),
                 embedding_model=raw["embedding_model"], explanation_model=raw["explanation_model"], **common,
             )
+        except RerankingUnavailable:
+            fail(503, "RERANKING_UNAVAILABLE", "Chưa thể xếp hạng việc làm. Bạn thử lại sau nhé.")
         except OSError:
             return RecommendationRun(status="embedding_unavailable", results=[], **common)
         except (ValidationError, KeyError, TypeError, ValueError, AttributeError):

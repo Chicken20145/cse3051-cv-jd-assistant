@@ -6,6 +6,7 @@ import re
 from app.cv_portal import valid_excerpt
 from ck08.recommend import embedding_vectors
 from ck08.scoring import call_ollama
+from ck08 import rag
 
 RAG_PROMPT = (
     "Chọn đoạn trích trả lời trực tiếp câu hỏi từ các nguồn cho trước. "
@@ -66,9 +67,12 @@ def _verbatim_spans(sources):
 
 
 class LocalOllamaAI:
-    def __init__(self, chat_model="qwen2.5:3b", rag_threshold=0.45):
+    def __init__(self, chat_model="qwen2.5:3b", rag_threshold=0.50, rag_version="v1"):
+        if rag_version not in ("v1", "v2"):
+            raise ValueError("Unknown RAG version")
         self.chat_model = chat_model
         self.rag_threshold = rag_threshold
+        self.rag_version = rag_version
 
     def _abstain(self, message="Chưa tìm thấy thông tin đủ căn cứ trong tài liệu hiện có."):
         return {
@@ -77,6 +81,8 @@ class LocalOllamaAI:
         }
 
     def answer(self, question, sources):
+        if self.rag_version == "v2":
+            return self._answer_v2(question, sources)
         if not sources:
             return self._abstain("Hiện chưa có tài liệu quy chế hoặc JD nguồn để trả lời câu hỏi này.")
         spans = _verbatim_spans(sources)
@@ -125,6 +131,57 @@ class LocalOllamaAI:
             "model_id": self.chat_model, "mode": "local",
         }
 
+    def _answer_v2(self, question, sources):
+        if len(question.encode("utf-8")) > 1000:
+            from app.security import fail
+            fail(422, "AI_INPUT_TOO_LONG", "Câu hỏi quá dài. Hãy rút gọn rồi thử lại.")
+        chunks = []
+        for source in sources:
+            if source.get("kind") not in ("jd", "source"):
+                continue
+            # Retain exact source text; the API verifies the original document/version again.
+            pieces = []
+            for paragraph in re.split(r"\n[ \t]*\n|(?m:^#{1,6}[ \t]+)", source["text"]):
+                paragraph = paragraph.strip()
+                while len(paragraph) > 600:
+                    cut = max(paragraph.rfind(mark, 0, 600) + len(mark) for mark in (". ", "; ", "\n"))
+                    if cut < 2:
+                        cut = paragraph.rfind(" ", 0, 600)
+                    if cut < 1:
+                        cut = 600
+                    pieces.append(paragraph[:cut].strip())
+                    paragraph = paragraph[cut:].strip()
+                if paragraph:
+                    pieces.append(paragraph)
+            for index, text in enumerate(pieces):
+                if text:
+                    chunks.append({"chunk_id": f"{source['id']}@{source['version']}/{index}",
+                                   "document_id": source["id"], "version": source["version"],
+                                   "section": source["title"], "kind": source["kind"], "text": text})
+        if not chunks:
+            return self._abstain()
+        result = rag.ask_v2(question, chunks, self.rag_threshold, model=self.chat_model)
+        if result["status"] == "degraded":
+            raise OSError("Local document answer unavailable")
+        if result["status"] != "answered":
+            return self._abstain()
+        registry = {c["chunk_id"]: c for c in chunks}
+        citations = []
+        for c in result.get("citations", []):
+            original = registry.get(c.get("chunk_id"))
+            quote = c.get("excerpt")
+            if (original is None or not isinstance(quote, str) or not quote.strip()
+                    or quote not in original["text"]
+                    or any(type(c.get(k)) is not int for k in ("document_id", "version"))
+                    or any(c.get(k) != original[k] for k in ("document_id", "version"))):
+                return self._abstain()
+            citations.append({"document_id": original["document_id"], "version": original["version"],
+                              "section": "document", "quote": quote})
+        if not citations or not isinstance(result.get("answer"), str) or not result["answer"].strip():
+            return self._abstain()
+        return {"answer": result["answer"], "abstained": False, "citations": citations,
+                "model_id": self.chat_model, "mode": "local"}
+
     def evaluate(self, cv, jd):
         payload = {
             "model": self.chat_model, "stream": False, "think": False, "keep_alive": "2m",
@@ -165,3 +222,62 @@ class LocalOllamaAI:
             "score": score, "criteria": criteria, "suggestions": suggestions,
             "model_id": self.chat_model, "rubric_version": "v1", "mode": "local",
         }
+"""Translate local CK08 model results to the existing API contracts."""
+from itertools import islice
+import re
+
+from app.security import fail
+from ck08.rag import ask
+from ck08.scoring import PairTooLarge, SCORES, score_pair
+
+
+RUBRIC = [
+    {"id": "skills", "description": "CV nêu các kỹ năng chuyên môn mà JD yêu cầu; chỉ đạt một phần nếu mới nêu một số kỹ năng."},
+    {"id": "practice", "description": "CV có dự án hoặc kinh nghiệm mô tả đã thực hiện công việc nêu trong JD."},
+    {"id": "requirements", "description": "CV có minh chứng đáp ứng điều kiện cụ thể khác nêu trong JD, như thời gian thực tập."},
+]
+EXPLANATIONS = {
+    "met": "Hồ sơ có thông tin đáp ứng tiêu chí này.",
+    "partial": "Thông tin trong hồ sơ đáp ứng một phần tiêu chí này.",
+    "insufficient_evidence": "Hồ sơ chưa có thông tin đủ để đối chiếu tiêu chí này.",
+}
+
+
+def evaluate(cv, jd):
+    try:
+        result = score_pair(cv["text"], jd["text"], RUBRIC)
+    except PairTooLarge:
+        fail(422, "AI_INPUT_TOO_LONG", "CV và tin tuyển dụng quá dài để đối chiếu. Hãy dùng bản tóm tắt.")
+    if result["status"] != "ok":
+        if result["error"] == "provider_unavailable":
+            raise OSError("Local evaluation unavailable")
+        raise ValueError("Invalid local evaluation output")
+    rows = result["results"]
+    return {
+        "score": round(100 * sum(SCORES[row["verdict"]] or 0 for row in rows) / len(RUBRIC), 2),
+        "criteria": [{"criterion": criterion["description"], "label": row["verdict"],
+                      "cv_evidence": row["evidence"] or "", "explanation": EXPLANATIONS[row["verdict"]]}
+                     for criterion, row in zip(RUBRIC, rows, strict=True)],
+        "suggestions": [], "model_id": result["model"], "rubric_version": "ck08-web-demo-v1", "mode": "local",
+    }
+
+
+def answer(question, sources):
+    if len(question.encode("utf-8")) > 1000:
+        fail(422, "AI_INPUT_TOO_LONG", "Câu hỏi quá dài. Hãy rút gọn rồi thử lại.")
+    chunks = []
+    for source in sources:
+        # shortcut: cap each source at 16 excerpts in the demo; replace with a section registry for full documents.
+        spans = re.finditer(r".{1,360}(?=\s|$)|.{1,360}", source["text"])
+        for index, span in enumerate(islice((part for part in spans if part.group().strip()), 16)):
+            chunks.append({"chunk_id": f"{source['id']}@{source['version']}/{index}",
+                           "document_id": source["id"], "version": source["version"],
+                           "section": source["title"], "text": span.group().strip()})
+    result = ask(question, chunks, 0.40)
+    if result["status"] == "degraded":
+        raise OSError("Local document answer unavailable")
+    citations = [{"document_id": c["document_id"], "version": c["version"],
+                  "section": "document", "quote": c["excerpt"]} for c in result["citations"]]
+    return {"answer": citations[0]["quote"] if citations else "Chưa đủ tài liệu để trả lời câu hỏi này.",
+            "abstained": not citations, "citations": citations,
+            "model_id": result["answer_model"], "mode": "local"}

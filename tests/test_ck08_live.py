@@ -57,7 +57,7 @@ def test_live_recommendation_uses_server_catalog_and_preserves_no_reason(env):
         payload = r.json()
         assert observed[0][0] == PROFILE
         assert all(job["version"] == 1 and job["approved"] and job["published"] for job in observed[0][1])
-        assert observed[0][3] == 0.70
+        assert observed[0][3] == 0.65
         assert payload["results"][0]["rank"] == 1
         assert payload["results"][0]["reason"] is None
         route = f"{REC}/{payload['id']}"
@@ -78,6 +78,27 @@ def test_invalid_recommendation_output_does_not_return_a_rank(env):
 
     with TestClient(create_app(path, clock=lambda: now[0], recommender=invalid)) as app:
         assert app.post(REC, headers=auth(tokens), json=PROFILE).status_code == 502
+
+
+@pytest.mark.parametrize("education", [
+    {"status": "student", "year": 4, "is_final_year": None},
+    {"status": "student", "year": None, "is_final_year": True},
+    {"status": "recent_graduate", "year": None, "is_final_year": None},
+])
+def test_recommendation_preserves_nested_nulls(env, education):
+    from app.main import create_app
+    from ck08.recommend import validate_profile_metadata
+
+    _, tokens, path, now = env
+
+    def recommend(profile, *_args, **_kwargs):
+        validate_profile_metadata(profile)
+        assert profile["education"] == education
+        return {"status": "no_match", "results": [], "embedding_model": None, "explanation_model": None}
+
+    with TestClient(create_app(path, clock=lambda: now[0], recommender=recommend)) as app:
+        response = app.post(REC, headers=auth(tokens), json={**PROFILE, "education": education})
+        assert response.status_code == 200
 
 
 @pytest.mark.parametrize(("score", "version_offset", "expected"), [

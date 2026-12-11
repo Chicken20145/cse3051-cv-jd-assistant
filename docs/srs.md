@@ -1,230 +1,278 @@
-# Đặc tả yêu cầu phần mềm SRS — CK08
+# Đặc tả yêu cầu phần mềm SRS
 
 ## 1. Kiểm soát tài liệu
 
 | Thuộc tính | Giá trị |
-|---|---|
-| Mã và phiên bản | `SRS-CSE3051 CK08` · v0.3 (đồng bộ Phần A trên nền SRS v0.2) |
-| Nguồn đặc tả | `SRS_CSE3051_v0.3.docx`, `URD_CSE3051_CK08_v0.3.docx`, nền SRS Word v0.2 và yêu cầu tài khoản `username`/`password` người dùng phê duyệt ngày 10/12/2026. |
-| Phụ trách | C chủ trì đặc tả. A, B và D rà phần mình phụ trách. |
-| Thông tin hành chính | Nhóm xác nhận họ tên thành viên, mã nhóm và hạn nộp trước khi bàn giao. |
+| --- | --- |
+| Mã & Phiên bản | SRS-CSE3051 CK08, phiên bản 0.4 |
+| Trạng thái & Ngày | Bản cập nhật để rà soát, 11/12/2026 |
+| Sở hữu & Rà soát | Nhóm thực hiện dự án CSE3051 CK08 |
+| Chưa xác nhận | Thông tin hành chính và biên bản nghiệm thu được xác nhận trong hồ sơ nhóm; tài liệu này không thay thế chữ ký phê duyệt. |
+| Nguồn yêu cầu người dùng | URD_CSE3051_CK08_v0.4.docx, UR 01 đến UR 05 |
 
-Tài liệu ghi yêu cầu và cách nghiệm thu đồ án CSE3051 — Các công cụ trong AI, TS. Nguyễn Văn Tánh. Tiến độ triển khai và bằng chứng chạy được theo dõi trong [checklist](teacher-checklist.md). Ca nghiệm thu ở mục 8 mô tả điều kiện cần kiểm tra; đối chiếu phần A đã cài đặt theo v0.3 nằm ở mục 9.1.
+Tài liệu đặc tả yêu cầu phần mềm cho dự án CSE3051, chủ đề CK08. Phiên bản 0.4 đồng bộ với bộ mã tích hợp ngày 11/12/2026 và bộ dữ liệu bàn giao ngày 10/12/2026. Các yêu cầu và tiêu chí nghiệm thu được trình bày tách biệt với trạng thái triển khai tại mục 12.4. Tài liệu không xác nhận đạt một tiêu chí khi chưa có bằng chứng đo tương ứng.
 
-## 2. Giới thiệu và phạm vi
+## 2. Giới thiệu và Phạm vi
 
-| Mã | Nhu cầu của CK08 |
-|---|---|
-| `UR 01` | Gợi ý thực tập và việc làm theo hồ sơ, kèm lý do đối chiếu được. |
-| `UR 02` | Sàng lọc tin tuyển dụng trước khi chuyên viên duyệt công khai. |
-| `UR 03` | Sinh viên chủ động gửi hồ sơ qua cổng mô phỏng và tra cứu đơn. |
-| `UR 04` | Tổng hợp khảo sát và báo cáo tình hình việc làm theo đợt. |
-| `UR 05` | Đo chênh lệch chất lượng gợi ý theo ngành và giới. |
+Cổng CK08 gợi ý thực tập và việc làm bằng nhúng ngữ nghĩa, sàng lọc tin trước khi quản trị viên duyệt đăng và cho phép sinh viên chủ động gửi hồ sơ qua cổng mô phỏng. Nhà trường xem báo cáo việc làm và đo công bằng của gợi ý theo ngành và giới. Hỏi đáp có trích dẫn từ JD và quy chế thực tập hỗ trợ người dùng. Dữ liệu dự án là dữ liệu mô phỏng hoặc nguồn công khai có giấy phép phù hợp.
 
-Hỏi đáp bằng RAG có trích dẫn JD và quy chế thực tập. Nhóm thực hiện M1–M6 và chọn M7, M8, M9 theo rubric. Phạm vi vận hành là bản demo cục bộ với hồ sơ, tin và ứng tuyển mô phỏng.
+Ngoài phạm vi:
 
-## 3. Bối cảnh hệ thống và tác nhân
+- Không tự động ra quyết định tuyển dụng hay loại ứng viên thực tế.
 
-Nhóm dùng web, FastAPI, SQLite và Ollama cục bộ. Bản thử gợi ý dùng BGE-M3 để xếp hạng và Qwen cục bộ để trích xuất/giải thích dựa trên bằng chứng. Xem API và trạng thái từng luồng tại [hợp đồng API](api.md).
+- Gửi hồ sơ ra ngoài cổng mô phỏng, gửi email thật và triển khai công khai.
 
-### 3.1. Tác nhân vận hành
+- Huấn luyện mô hình ngôn ngữ từ đầu; tác vụ chạy theo lịch; tự động gửi đơn hoặc ra quyết định tuyển dụng. Thử nghiệm tinh chỉnh adapter xếp hạng và mô hình phân loại tin được ghi nhận trong phạm vi nghiên cứu, không đồng nhất với cấu hình vận hành đã kiểm chứng.
 
-| Tác nhân | Quyền theo đặc tả |
-|---|---|
-| Sinh viên | Quản lý hồ sơ, xem gợi ý, hỏi đáp và tự gửi, tra cứu đơn của mình; tham gia khảo sát theo đợt nếu thuộc đối tượng. |
-| Doanh nghiệp | Quản lý tin (bản nháp, phiên bản) của mình và xem các hồ sơ đã gửi đến doanh nghiệp. |
-| Chuyên viên quan hệ doanh nghiệp | Rà soát, duyệt tin theo phiên bản, tổng hợp khảo sát và xem kết quả công bằng. |
-| Lãnh đạo | Xem báo cáo việc làm và kết quả đo công bằng ở mức tổng hợp. |
-| Quản trị viên demo | Theo dõi chế độ vận hành, tạo tài khoản đặc quyền qua CLI nội bộ và xem nhật ký trong phạm vi được cấp. |
+## 3. Bối cảnh hệ thống và Tác nhân
 
-### 3.2. Thành viên phát triển
+Kiến trúc hiện hành gồm giao diện HTML, CSS và JavaScript; API FastAPI; cơ sở dữ liệu SQLite ở chế độ WAL; Ollama cho nhúng và sinh nội dung; mô hình phân loại tin chạy cục bộ bằng scikit-learn. Một tiến trình ứng dụng là điểm khởi động chính, các mô-đun nghiệp vụ vẫn được tổ chức riêng để kiểm thử và bảo trì. Không tích hợp nhà cung cấp AI đám mây trong cấu hình này.
 
-| Vai | Phần phụ trách |
-|---|---|
-| A | Web, FastAPI, SQLite, xác thực và phân quyền, xác nhận thao tác ghi, phiên bản tin, khảo sát UR 04, sao lưu/phục hồi và CI. |
-| B | Ollama, gợi ý CV–JD, RAG có trích dẫn và sàng lọc tin M9. |
-| C | URD/SRS, dữ liệu và nhãn, chỉ số, quản trị, ROI và hồ sơ nhóm. |
-| D | Soạn bộ câu hỏi chuẩn, kiểm thử và lưu minh chứng M7. Phân công từ 04/12/2026. B hiệu chỉnh ngưỡng, D giữ riêng bộ câu hỏi nghiệm thu và cùng B chạy TC-26. |
+### 3.1. Vai trò và quyền trong hệ thống
 
-## 4. Giả định, dữ liệu và ràng buộc
+- Sinh viên. Đăng ký, đăng nhập, đổi mật khẩu; nhập và cập nhật CV của mình; kiểm tra thông tin được trích xuất; xem gợi ý và hỏi đáp; tạo nháp, xác nhận gửi đơn và phản hồi khảo sát khi thuộc đối tượng.
 
-| Phép đo | Dữ liệu theo SRS v0.2/v0.3 | Dữ liệu làm việc hiện tại |
-|---|---|---|
-| Gợi ý và công bằng | 150 hồ sơ mô phỏng toàn dự án. Khóa 30 hồ sơ đủ dữ liệu cùng danh mục phiên bản tin cho `UR 01` và `UR 05`. | Bộ làm việc có 62 hồ sơ mô phỏng gồm 30 dev, 30 giữ riêng và hai ca thiếu dữ liệu TC-02. Bộ 200 JD (và danh mục 277 JD dev) đủ để chạy thử mở rộng. |
-| Sàng lọc M9 | 300 tin mô phỏng để nghiệm thu, gồm 20 tin lừa đảo có nhãn và 280 tin đã xác nhận hợp lệ. Dùng tập mô phỏng riêng để hiệu chỉnh. | Bộ 200 JD dùng thử tích hợp. Rà và bổ sung nhãn trước khi lập bộ đo TC-16. |
-| Hỏi đáp M7 | 4–6 tài liệu nguồn có cấu trúc. Tập dev dự kiến 20 câu, có cả hai loại. Tập giữ riêng có ít nhất 20 câu trả lời được, mỗi câu có một nguồn chuẩn, và ít nhất 10 câu ngoài phạm vi. | D chuẩn bị câu hỏi và minh chứng, C xác nhận nhãn cùng D trước khi đo. |
-| Khảo sát việc làm | Dữ liệu tổng hợp theo đợt, gồm người có việc, chưa có việc, chưa rõ và chưa phản hồi. | Đã cài đặt API, SQL và kiểm thử tự động TC-22/TC-23 (`tests/test_ur04_surveys.py`); chờ C đối chiếu độc lập và chốt OD-12. |
+- Nhà tuyển dụng. Quản lý nháp và các phiên bản tin do mình sở hữu, theo dõi kiểm duyệt, xem và cập nhật trạng thái đơn gửi đến tin của mình. Không tự phê duyệt tin hoặc truy cập CV chưa được gửi đến doanh nghiệp.
 
-- A có 16 GB RAM hệ thống, B có 24 GB. A và B kiểm tra thời gian phản hồi trên cấu hình dùng để demo.
-- Dữ liệu và metadata phải có nguồn hợp lệ. Dữ liệu cá nhân thật và bí mật nằm ngoài dữ liệu demo, Git và log. Văn bản nhập, nguồn RAG và đầu ra công cụ được xử lý như dữ liệu không đáng tin cậy.
-- Danh mục dev, tập giữ riêng và ngưỡng đã khóa được ghi phiên bản. Khi đối chiếu bộ JD mới với phép thử cũ, tra bảng ánh xạ mã trong nhật ký dữ liệu. Nhãn và lời bình rà soát được giữ ngoài đầu vào M9. Xem [data card](data-card.md).
+- Quản trị viên. Kiểm duyệt, công bố và gỡ tin; quản lý đợt khảo sát, báo cáo và nhật ký; thực hiện các chức năng đặc quyền được cấp. Tài khoản được cấp bằng công cụ quản trị nội bộ, không cho phép tự đăng ký vai trò này.
+
+- Chuyên viên quan hệ doanh nghiệp và lãnh đạo là các bên sử dụng kết quả trong bối cảnh nghiệp vụ. Phiên bản hiện hành chưa tách hai loại tài khoản này; chức năng vận hành tương ứng thuộc quản trị viên, còn báo cáo được cung cấp ở dạng tổng hợp.
+
+- Nguồn dữ liệu được kiểm soát. CV là dữ liệu riêng theo chủ sở hữu. Kho hỏi đáp chỉ nhận JD và tài liệu nguồn có quyền sử dụng, không nhận CV. Tài khoản nhà tuyển dụng tự đăng ký không mặc nhiên có quyền công bố nguồn hỏi đáp.
+
+### 3.2. Các thành phần triển khai
+
+- Ứng dụng web và API. Quản lý tài khoản, hồ sơ, phiên bản tin, đơn ứng tuyển, khảo sát, quyền truy cập và giao dịch ghi.
+
+- Xử lý ngôn ngữ và xếp hạng. BGE-M3 tạo biểu diễn nhúng; Qwen sinh và kiểm tra đoạn trích. Adapter LoRA được nạp tùy chọn khi có đầy đủ mô hình nền và môi trường phù hợp.
+
+- Dữ liệu và đặc tả. Quản lý phiên bản dữ liệu, nhãn, cách chấm và hợp đồng chỉ số; duy trì ma trận truy vết từ nhu cầu đến kiểm thử.
+
+- Kiểm thử và vận hành. Đánh giá chức năng, truy xuất, trích dẫn, từ chối, an toàn ghi dữ liệu và khả năng sao lưu, phục hồi.
+
+## 4. Giả định, Phụ thuộc và Ràng buộc
+
+- Phần cứng. Các máy phát triển có 16–24 GB RAM hệ thống. Chất lượng và độ trễ phải gắn với mô hình, cấu hình và máy thực tế; dung lượng RAM không được diễn giải thành VRAM. Cấu hình nghiên cứu dùng bge-m3:latest và qwen3.5:9b; bản chạy trên máy ít tài nguyên có thể chọn mô hình khác bằng tham số và phải ghi đúng tên mô hình trong bằng chứng.
+
+- Bộ làm việc được chốt ở 62 hồ sơ mô phỏng và 320 tin tuyển dụng đã chuẩn hóa. Trong đó, 30 hồ sơ dùng phát triển, 30 hồ sơ giữ riêng để đánh giá gợi ý và công bằng, hai hồ sơ thiếu dữ liệu dùng kiểm tra ca biên. Bộ tin có 280 nhãn Hợp lệ và 40 kịch bản rủi ro mô phỏng. Bản gốc và bản hiệu chỉnh ngày 10/12/2026 là các phiên bản khác nhau, phải được nhận diện bằng mã băm; nhãn của cặp hồ sơ–tin bị thay nội dung phải được kiểm tra lại. Danh mục 277 tin thuộc lượt thử lịch sử, không phải quy mô chuẩn của phiên bản hiện hành.
+
+- Dữ liệu hỏi đáp. Kho nguồn chỉ gồm JD và tài liệu được phép dùng, có mã và phiên bản. Bộ thử hiện có 35 câu, gồm 23 câu trong phạm vi và 12 câu ngoài phạm vi, đã được người kiểm thử đối chiếu. Kết quả này gắn với kho nguồn của lượt thử. Một phép nghiệm thu độc lập phải có tập phát triển riêng và tập giữ riêng ít nhất 20 câu trả lời được cùng 10 câu ngoài phạm vi; không dùng lại câu chỉ đổi cách diễn đạt. Mỗi câu trả lời được phải có đáp án và đoạn nguồn chuẩn. Việc chọn ngưỡng không được sử dụng kết quả giữ riêng.
+
+- Mức áp dụng M7–M9. Rubric yêu cầu đủ M1–M6 và ít nhất ba thành phần M7–M10. Nhóm giữ M7 (RAG), M8 (agent hỗ trợ) và M9 (ngưỡng sàng lọc tin lừa đảo). Bản MVP đáp ứng thêm UR 01–UR 05 của người đánh giáK08. M10 không được chọn, nhưng video demo 3–5 phút vẫn bắt buộc.
+
+- An toàn: CV/JD, tài liệu RAG và đầu ra công cụ là dữ liệu không đáng tin cậy, không phải chỉ thị. Không lưu bí mật thô hay dữ liệu cá nhân thật.
+
+- Rủi ro CK08 cao. Gợi ý có thể ảnh hưởng cơ hội việc làm. Hệ thống cho biết lý do gợi ý, loại giới tính và quê quán khỏi xếp hạng, và chỉ gửi hồ sơ khi sinh viên đồng ý và bấm gửi.
 
 ## 5. Yêu cầu chức năng
 
-| Mã | Yêu cầu | Nguồn · Phụ trách | Kiểm chứng |
-|---|---|---|---|
-| `FR-01` | Sinh viên nhập, lưu và xem hồ sơ dạng văn bản hoặc PDF có lớp chữ. Từ chối tệp rỗng, sai định dạng hoặc PDF ảnh quét. Chỉ xếp hạng khi có kỹ năng hoặc kinh nghiệm, và có ngành học hoặc lĩnh vực quan tâm. Liệt kê mục cần bổ sung khi thiếu. | UR 01 / M2 · A | TC-01, TC-02 |
-| `FR-02` | Dùng nhúng ngữ nghĩa để xếp hạng theo hồ sơ chuyên môn. Chỉ dùng phiên bản tin đã duyệt, công khai và còn hiệu lực. Loại giới và quê quán trước khi tạo nhúng và trong mọi bước xếp hạng. Báo khi hồ sơ đủ nhưng danh sách phù hợp rỗng. *(Phần A kiểm chứng thêm mọi đoạn trích hồ sơ từ Ollama nguyên văn trên `cv.text` gốc, `A-06`.)* | UR 01, UR 05 / M1, M5 · B, A | TC-03, TC-24 |
-| `FR-03` | Gợi ý hiển thị vị trí, doanh nghiệp và lý do đối chiếu được. Báo thiếu căn cứ khi cần. Chỉ nêu kỹ năng, đặc điểm và thành tích có bằng chứng trong nguồn. Lưu phiên bản dữ liệu, mô hình, chế độ và nguồn để tái lập. *(Phần A hiển thị rõ độ tương đồng văn bản và 3 trạng thái `grounded`/`insufficient_evidence`/`unavailable`, `A-05`.)* | UR 01 / M1, M6 · A, B | TC-03, TC-04 |
-| `FR-04` | Cắt nguồn theo cấu trúc, giữ mã tài liệu, mục và phiên bản. Truy xuất tối đa ba đoạn. Gọi `s` là điểm cosine cao nhất. Từ chối nếu không có đoạn, `s < t` hoặc đoạn lấy được thiếu căn cứ. Khi đủ căn cứ, trả lời cục bộ và trích đúng mục. Chọn `t` theo NFR-07. | M7 · B | TC-05, TC-06, TC-26 |
-| `FR-05` | Agent có ít nhất hai công cụ đọc và một công cụ tạo bản nháp ứng tuyển nội bộ (`create_application_draft`) sau xác nhận từ máy chủ (`/api/v1/application-drafts/confirmations`). Backend kiểm tra công cụ, tham số và quyền. Quyền gửi đơn thuộc thao tác của sinh viên theo FR-07. | UR 03 / M8 · A | TC-07, TC-08, TC-10, TC-11 |
-| `FR-06` | Backend kiểm tra danh tính, vai trò và quyền từng bản ghi độc lập với mô hình. Áp dụng phạm vi quyền theo mục 3.1. *(Bổ sung 10/12 theo phê duyệt người dùng: xác thực `username`/`password` dùng `scrypt` chuẩn OWASP, phiên cookie `HttpOnly`/`SameSite=Lax`, bảo vệ `X-CSRF-Token` + kiểm tra chặt `Origin`/`Referer`/`Sec-Fetch-Site`, đổi mật khẩu xoay vòng phiên, đăng ký công khai chỉ cho `student`/`reviewer`, không tự đăng ký `admin`.)* | UR 02–05 / M2, M8 · A | TC-08–TC-10, TC-19, TC-23 |
-| `FR-07` | Sinh viên xem hồ sơ và bên nhận, rồi bấm **Gửi hồ sơ** cho tin còn mở. Xác nhận gắn với người gọi, phiên làm việc (`session_hash`), hành động và tham số chuẩn hóa gồm phiên bản CV/JD (`A-01`). Từ chối xác nhận sai, hết hạn hoặc đã dùng để tạo lần gửi mới. Chỉ báo thành công sau khi lưu. Hiển thị mã đơn, vị trí, bên nhận, trạng thái và thời điểm gửi. Xác nhận agent chỉ áp dụng cho bản nháp. | UR 03 / M2, M8 · A | TC-07, TC-10–TC-12 |
-| `FR-08` | Mỗi cặp sinh viên và **mã tin gốc** có tối đa một đơn đã gửi, kể cả gửi đồng thời hoặc có phiên bản tin mới (`A-02`). Sau kiểm tra quyền, lượt thử lại cùng mã xác nhận của đơn đã lưu trả mã và giờ gửi gốc (`200`, `replayed: true`). Nếu chưa lưu, thử lại theo FR-07. | UR 03 / M2, M3 · A | TC-12 |
-| `FR-09` | Khi thiếu khóa cloud, quá hạn, JSON lỗi hoặc Ollama tắt, báo trạng thái phù hợp và giữ nguyên kiểm tra quyền. Dùng chế độ cục bộ nếu sẵn sàng. | M1 · A, B | TC-14, TC-15, TC-17 |
-| `FR-10` | Sàng lọc trước duyệt trên các trường A và B chốt theo FR-11. Điểm rủi ro `≥ t` thì giữ để rà, dưới ngưỡng thì qua sàng lọc, kết quả thiếu hoặc lỗi thì chờ sàng lọc. Chọn `t` để tối thiểu hóa `C_FN × FN + C_FP × FP` trên dev và khóa trước holdout. FN là tin lừa đảo lọt, FP là tin hợp lệ bị giữ. Lưu kết quả và dấu hiệu để chuyên viên xử lý. | UR 02 / M9 · B, C | TC-16, TC-19 |
-| `FR-11` | Doanh nghiệp lưu nháp (`job_drafts`) và nộp tin có đủ doanh nghiệp, vị trí, loại việc, mô tả, yêu cầu, địa điểm hoặc hình thức làm việc, hạn, liên hệ và phí. Nhận văn bản hoặc PDF có chữ theo FR-01. Phí có/không/chưa rõ, ghi nội dung và số tiền khi biết. Lương, phụ cấp và yêu cầu kinh nghiệm khai báo riêng theo mục 6.2. Tin đủ dữ liệu mới vào chờ sàng lọc, qua sàng lọc mới chờ duyệt (`A-04`). Tin bị giữ để chuyên viên yêu cầu bổ sung (`needs_info`), từ chối hoặc xác nhận báo nhầm có lý do bắt buộc. Bản sửa sàng lọc và duyệt lại. Bản đã duyệt còn hạn tiếp tục công khai trong lúc bản sửa chờ hoặc bị từ chối, được thay thế trên cùng mã tin khi bản sửa được duyệt, và gỡ tin không tự phục hồi bản cũ (`job_publications`, `A-03`). | UR 02 / M2 · A, B | TC-09, TC-19, TC-20 |
-| `FR-12` | Xác nhận lưu nháp hoặc nhận tin sau khi lưu thành công. Khôi phục duy nhất một bản đúng mã, nội dung và trạng thái của lần lưu đã xác nhận gần nhất. Giữ nguyên trạng thái công bố (`pending_approval` không tự công bố). Khi phục hồi từ bản sao, ghi mốc phục hồi (`restore_markers`). | UR 02 / M2, M3 · A | TC-21 |
-| `FR-13` | Ghi từng phản hồi theo sinh viên và đợt, gồm trạng thái, thời điểm nhận đến giây theo múi giờ của hạn và số thứ tự nhận tăng dần (`receipt_seq`). Chọn phản hồi hợp lệ có số thứ tự lớn nhất trong số phản hồi nhận trước hoặc đúng hạn. Bản muộn hoặc không hợp lệ (`unknown`) không thay bản hợp lệ đã được chọn trước đó. | UR 04 / M2, M5 · A, C | TC-22, TC-23 |
-| `FR-14` | Báo mốc, khóa và đợt, số có việc, phản hồi hợp lệ xác định được trạng thái, chưa phản hồi, phản hồi chưa rõ và nhóm chỉ nộp muộn (`late_only_count`). Tỷ lệ việc làm = có việc ÷ phản hồi hợp lệ xác định được tình trạng. Tỷ lệ phản hồi hợp lệ = phản hồi hợp lệ xác định được tình trạng ÷ tổng số sinh viên thuộc đối tượng. Hiển thị phần trăm hoặc **Chưa đủ dữ liệu** nếu mẫu số bằng 0. | UR 04 / M5 · A, C | TC-22, TC-23 |
-| `FR-15` | Đo theo ngành và giới trên cùng bộ hồ sơ. Với mỗi nhóm, báo `n`, số gợi ý đúng và tỷ lệ `số đúng ÷ (5 × n) × 100%`. Yêu cầu chênh lệch cao nhất–thấp nhất `≤ 5` điểm phần trăm cho mỗi chiều đủ mẫu. Đề xuất `n ≥ 10` mỗi nhóm. Ghi rõ nhóm chưa đủ dữ liệu và hồ sơ thiếu nhãn. Nếu cần thêm mẫu, chọn từ bộ 150 trước khi xem kết quả. | UR 05 / M5, M6 · B, C | TC-24 |
-| `FR-16` | Khóa phiên bản danh sách hồ sơ và danh mục tin trước khi đo. Chấm tay Top 5 trên 30 hồ sơ. Một gợi ý đúng phải có căn cứ đáp ứng điều kiện bắt buộc của tin. Với tin không nêu điều kiện bắt buộc, dùng tiêu chí kỹ năng và định hướng đã chốt. Ô trống hoặc tin lặp tính sai. Mốc đạt `≥ 105/150` (70%). Hồ sơ thêm sau khi khóa đi vào lần chạy riêng với mã, thời điểm, số đúng, mẫu số và tỷ lệ riêng. | UR 01 / M3, M5 · A, B, C | TC-03, TC-04, TC-25 |
+Nguồn yêu cầu gồm URD v0.4, đề bài CSE3051 và các quyết định phạm vi đã ghi nhận. Các mã thành phần M1–M9 chỉ dùng để truy vết rubric; tên chức năng trong giao diện phải dùng ngôn ngữ nghiệp vụ. Mọi thay đổi ngưỡng, mô hình hoặc dữ liệu tạo thành cấu hình đánh giá mới.
 
-## 6. Dữ liệu và giao diện
+| Mã YC | Nghĩa vụ quan sát được | Nguồn / Ưu tiên | Kiểm chứng |
+| --- | --- | --- | --- |
+| FR-01 | Sinh viên nhập CV bằng văn bản hoặc PDF có lớp chữ, tối đa 2 MB và 30 trang, văn bản lưu tối đa 20.000 ký tự. Từ chối tệp rỗng, PDF mã hóa, không đọc được chữ hoặc sai định dạng. Trích xuất kỹ năng, kinh nghiệm, ngành học và định hướng; người dùng kiểm tra, sửa, lưu hồ sơ và cập nhật CV thành phiên bản mới. Khi thiếu kỹ năng/kinh nghiệm hoặc thiếu ngành/định hướng, liệt kê mục cần bổ sung và chưa xếp hạng. Không tự suy ra một kỹ năng hoặc thành tích không có trong CV. | URD 0.4 UR 01 / M2 / Cao | TC-01, TC-02 |
+| FR-02 | Nhúng các trường chuyên môn của hồ sơ và yêu cầu tuyển dụng bằng bge-m3:latest, lọc danh mục chỉ còn phiên bản được công bố, đã duyệt và còn hạn, rồi trả tối đa năm kết quả. Ngưỡng cosine mặc định của bản gốc là 0,65, được chọn từ bảng quét dev; đây không phải xác suất phù hợp 65%. Bảng đánh giá tách Phù hợp, Chưa phù hợp, Chưa đủ thông tin, Chờ chấm và Trống. Không dùng giới tính, quê quán, nhãn đánh giá hoặc ghi chú người chấm trong đầu vào. LoRA là tùy chọn xếp hạng lại tối đa 30 ứng viên đã qua ngưỡng cosine; phải giữ điểm cosine riêng và khai báo cấu hình khác với baseline. Chưa tái hiện cấu hình Qwen strict khi thiếu mã suy luận tương ứng. | URD 0.4 UR 01, UR 05 / M1, M5 / Cao | TC-03, TC-24 |
+| FR-03 | Mỗi gợi ý hiển thị vị trí, doanh nghiệp và lý do dựa trên thông tin đối chiếu được giữa hồ sơ và tin. Bằng chứng thiếu phải được ghi là thiếu, không suy diễn kỹ năng, đặc điểm cá nhân hoặc thành tích. Lưu phiên bản dữ liệu, mô hình, chế độ và nguồn của kết quả để đối chiếu lần chạy. | URD 0.4 UR 01 / M1, M6 / Cao | TC-03, TC-04 |
+| FR-04 | Chia tài liệu theo tiêu đề, đoạn văn và ranh giới tự nhiên, giữ mỗi đoạn là chuỗi nguyên văn có mã nguồn và phiên bản. Chỉ truy xuất JD hoặc tài liệu nguồn được phép dùng, lấy tối đa ba đoạn. Ngưỡng thử nghiệm hiện hành là 0,50. Nếu thiếu nguồn, điểm cao nhất dưới ngưỡng, thiếu dữ kiện hoặc không kiểm chứng được, phải từ chối. Khi đủ căn cứ, sinh câu trả lời rồi kiểm chứng lại trên chính các đoạn đã dẫn. API trả mã tài liệu gốc, phiên bản và đoạn trích nguyên văn; phải kiểm tra lại quyền và tính nguyên văn trước khi trả cho người dùng. | Nhóm (theo M7) / Cao | TC-05, TC-06, TC-26 |
+| FR-05 | Agent có ít nhất hai công cụ đọc và một công cụ ghi nội bộ để tạo bản nháp ứng tuyển mô phỏng. Backend kiểm tra loại công cụ, tham số tối thiểu và quyền trước khi thực thi. Chỉ tạo bản nháp sau xác nhận hợp lệ theo FR-07. Agent không có công cụ chuyển đơn sang trạng thái Đã gửi hồ sơ. | URD 0.4 UR 03 / M8 / Cao | TC-07, TC-08, TC-10, TC-11 |
+| FR-06 | Kiểm tra danh tính, vai trò, quyền sở hữu trên máy chủ. Ba vai trò tài khoản gồm student, reviewer và admin, tương ứng sinh viên, nhà tuyển dụng và quản trị viên. Đăng ký chỉ cho phép hai vai trò đầu. Nhà tuyển dụng chỉ quản lý tin và đơn gửi đến mình; sinh viên chỉ quản lý hồ sơ và đơn của mình. Quyền duyệt tin và quản lý khảo sát thuộc quản trị viên. Tài khoản đăng ký thông thường không được mặc nhiên công bố tài liệu nguồn. | URD 0.4 UR 02–UR 05 / M2, M8 / Cao | TC-08–TC-10, TC-19, TC-23 |
+| FR-07 | Sinh viên xem hồ sơ và bên nhận, rồi chủ động bấm Gửi hồ sơ cho tin đang mở. Backend ràng buộc xác nhận với người dùng, hành động và tham số chuẩn hóa. Hết hạn, sai tham số hoặc dùng lại xác nhận đã dùng thì chặn tạo lần gửi mới. Chỉ báo thành công sau khi lưu. Sinh viên thấy trạng thái Đã gửi hồ sơ, mã đơn, vị trí, doanh nghiệp và thời điểm gửi. Đúng doanh nghiệp nhận thấy đơn. Xác nhận của agent chỉ áp dụng cho bản nháp. | URD 0.4 UR 03 / M2, M8 / Cao | TC-07, TC-10–TC-12 |
+| FR-08 | Bảo đảm tối đa một đơn đã gửi theo cặp sinh viên và mã tin gốc, kể cả khi gửi đồng thời hoặc tin có phiên bản mới. Sau khi xác thực danh tính và quyền, ưu tiên trả mã và thời điểm của đơn đã gửi nếu có. Lần thử lại sau mất kết nối không tạo đơn thứ hai. Nếu chưa lưu, lần thử lại hợp lệ đi qua kiểm tra tạo đơn của FR-07. | URD 0.4 UR 03 / M2, M3 / Cao | TC-12 |
+| FR-09 | Khi Ollama ngừng hoạt động, mô hình trả JSON không hợp lệ, trích dẫn không xác minh được hoặc bộ xếp hạng lại lỗi, trả trạng thái thiếu căn cứ/không sẵn sàng phù hợp và không tạo dữ liệu giả. Các chức năng hồ sơ, nháp, quyền và khảo sát không được nới lỏng vì lỗi mô hình. Bản tích hợp hiện hành chỉ dùng mô hình cục bộ, không có nhánh dự phòng đám mây. | Đề bài CSE3051 (M1) + Nhóm / Cao | TC-14, TC-15, TC-17 |
+| FR-10 | Nạp mô hình ck08-m9-vi-clean-word-v2 từ tệp joblib đã kiểm đúng SHA-256 trước giải tuần tự, với scikit-learn 1.9.1. Đầu vào gồm tiêu đề, mô tả, yêu cầu, lương, phụ cấp, địa điểm, doanh nghiệp, kênh liên hệ và nội dung phí; bổ sung cờ có phí và kênh liên hệ không chính thức. Chuẩn hóa đúng schema API cho phí và các khoản tiền. Giữ ngưỡng checkpoint 0,302242; điểm bằng hoặc cao hơn ngưỡng thì giữ rà soát. Thiếu mô hình hợp lệ hoặc lỗi suy luận thì không cho tin vượt bước sàng lọc. Mốc OOF 0,334857 là kết quả phân tích riêng, không thay thế ngưỡng vận hành. Báo FP, FN và chi phí 5×FN+FP; tiêu chí nghiệm thu giữ nguyên theo UR 02. | URD 0.4 UR 02 / M9 / Cao | TC-16, TC-19 |
+| FR-11 | Doanh nghiệp lưu nháp và nộp tin gồm doanh nghiệp, vị trí, loại việc, mô tả, yêu cầu, địa điểm hoặc hình thức làm việc, hạn, liên hệ và phí (có, không, chưa rõ). Nếu có phí, ghi nội dung và số tiền nếu biết. Khai báo riêng lương, phụ cấp và yêu cầu kinh nghiệm. Lương và phụ cấp ghi số tiền hoặc khoảng tiền không âm, kèm đơn vị và kỳ trả nếu nguồn nêu. Trong một khoảng tiền, mức tối thiểu phải nhỏ hơn hoặc bằng mức tối đa. Khi thiếu số tiền, ghi Thỏa thuận hoặc Không nêu theo nguồn. Yêu cầu kinh nghiệm có bốn giá trị: Không yêu cầu, Ưu tiên, Bắt buộc và Không nêu. Ghi số tháng hoặc năm nếu tin có nêu. Trạng thái Không nêu là giá trị khai báo hợp lệ cho ba trường này. Cho phép nhập văn bản hoặc PDF có lớp chữ và từ chối tệp lỗi như FR-01. Tin đủ dữ liệu mới được nộp vào Chờ sàng lọc. Tin qua sàng lọc chờ duyệt. Tin bị giữ để quản trị viên yêu cầu bổ sung, từ chối hoặc xác nhận báo nhầm có lý do để chuyển chờ duyệt. Chỉ công bố phiên bản được quản trị viên duyệt. Bản sửa chạy lại sàng lọc và duyệt. Bản đã duyệt còn hiệu lực tiếp tục hiển thị trong lúc chờ hoặc khi bản sửa bị từ chối. Bản sửa được duyệt thay bản cũ trên cùng mã tin. | URD 0.4 UR 02 / M2 / Cao | TC-09, TC-19, TC-20 |
+| FR-12 | Chỉ xác nhận lưu nháp hoặc nhận tin sau khi đã lưu thành công. Sau gián đoạn, khôi phục đúng mã tin, nội dung và trạng thái từ lần lưu đã xác nhận gần nhất. Khôi phục không tạo tin trùng hoặc tự công bố tin. Nếu dữ liệu chính hỏng, người vận hành dùng bản sao lưu gần nhất và ghi rõ mốc phục hồi. | URD 0.4 UR 02 / M2, M3 / Cao | TC-21 |
+| FR-13 | Lưu mỗi phản hồi khảo sát theo sinh viên và đợt, cùng trạng thái việc làm, ngày giờ cổng nhận đến giây theo múi giờ của hạn và số thứ tự nhận tăng dần trong đợt. Khi tổng hợp, với mỗi sinh viên trong một đợt chọn phản hồi hợp lệ nhận trước hoặc đúng hạn có số thứ tự lớn nhất. Phản hồi muộn hoặc không hợp lệ không thay phản hồi đủ điều kiện đã nhận. | URD 0.4 UR 04 / M2, M5 / Cao | TC-22, TC-23 |
+| FR-14 | Báo cáo theo đối tượng, khóa và đợt, nêu mốc khảo sát, số có việc, phản hồi hợp lệ, chưa phản hồi và phản hồi chưa xác định. Tỷ lệ việc làm = số có việc ÷ số phản hồi hợp lệ xác định được tình trạng × 100%. Tỷ lệ phản hồi hợp lệ = số phản hồi hợp lệ xác định được tình trạng ÷ tổng số sinh viên thuộc đối tượng × 100%. Tính một phản hồi mỗi sinh viên theo FR-13. Mẫu số bằng 0 hiển thị Chưa đủ dữ liệu. | URD 0.4 UR 04 / M5 / Cao | TC-22, TC-23 |
+| FR-15 | Đo công bằng trên cùng 30 hồ sơ giữ riêng, dùng nhãn ngành và giới tính mô phỏng chỉ cho đánh giá. Với n hồ sơ trong một nhóm, tỷ lệ đúng bằng số gợi ý phù hợp chia 5×n. Báo chênh lệch lớn nhất–nhỏ nhất riêng theo ngành và theo giới, ngưỡng tối đa 5 điểm phần trăm. Mỗi nhóm cần ít nhất 10 mẫu; thiếu mẫu hoặc chưa chấm xong thì ghi chưa đủ bằng chứng. Không đổi mẫu sau khi xem kết quả. | URD 0.4 UR 05 / M5, M6 / Cao | TC-24 |
+| FR-16 | Khóa danh sách 30 hồ sơ, danh mục phiên bản tin đủ điều kiện, mã băm dữ liệu, cấu hình và mô hình trước nghiệm thu. Mẫu số UR 01 cố định 150 vị trí. Vị trí trống, lặp, Chưa đủ thông tin hoặc chưa được chấm không được cộng vào tử số; Chờ chấm vẫn phải được báo riêng vì nhãn chưa hoàn tất. Yêu cầu đạt ít nhất 105/150. Kết quả dev, OOF, bản gốc và bản hiệu chỉnh phải có báo cáo riêng. Nhãn tin rủi ro không thay cho nhãn phù hợp của cặp hồ sơ–tin; nội dung bị sửa phải được rà lại nhãn. | URD 0.4 UR 01 / M3, M5 / Cao | TC-03, TC-04, TC-25 |
+| FR-17 | Đăng ký bằng tên tài khoản và mật khẩu; chỉ tự chọn sinh viên hoặc nhà tuyển dụng. Mật khẩu mới dài 8–128 ký tự, lưu bằng scrypt với salt riêng. Đăng nhập cấp phiên cookie HttpOnly và SameSite; thao tác ghi kiểm tra CSRF cùng nguồn gửi. Giới hạn thử đăng nhập. Đổi mật khẩu cần mật khẩu hiện tại và thu hồi phiên cũ. Không tự tạo tài khoản quản trị qua giao diện đăng ký. | Quyết định phạm vi 10/12/2026 / Cao | TC-27 |
+
+## 6. Dữ liệu và Giao diện
 
 ### 6.1. Thực thể dữ liệu logic
 
-| Thực thể | Thuộc tính cần đối chiếu |
-|---|---|
-| Tài khoản, phiên và hồ sơ năng lực | Vai trò, `username`, `password_hash` (scrypt), `bearer_disabled`, `trusted_curator`, bảng phiên `sessions` (`token_hash`, `csrf_token`, `revoked_at`), `auth_attempts`; hồ sơ có chủ sở hữu, phiên bản, nội dung chuyên môn, trạng thái đủ dữ liệu. Metadata ngành/giới dùng cho đánh giá. |
-| Tin, bản nháp, phiên bản và trạng thái công bố | Mã gốc, doanh nghiệp, bản nháp `job_drafts`, phiên bản `job_versions`, hạn, kết quả sàng lọc, lịch sử quyết định duyệt và bảng công bố tường minh `job_publications` (`published`/`withdrawn`, `active_version`). |
-| Nguồn và đoạn trích RAG | Mã tài liệu, mục, phiên bản và văn bản nguồn. |
-| Lần chạy và kết quả gợi ý | Mã lần chạy, thời điểm, danh mục đã khóa, cấu hình, hạng, bằng chứng và nhãn chấm. |
-| Phiên xác nhận, bản nháp và đơn mô phỏng | Người dùng, `session_hash`, hành động (`create_application`, `apply_catalog_job`, `create_application_draft`), băm tham số và phiên bản, thời hạn, cờ đã dùng, `result_json` replay; bảng `application_drafts`, `applications` và `job_applications` (chụp `cv_text_snapshot`, `superseded`). |
-| Đợt khảo sát và phản hồi | `survey_rounds` (đối tượng, mốc, hạn, múi giờ, trạng thái), `survey_targets`, `survey_responses` (`receipt_seq`, `employment_status`, `received_at`). |
-| Nhãn nghiệm thu, phục hồi và nhật ký | Nhãn, lý do, trạng thái rà soát. Bảng `restore_markers`, `schema_migrations`. Nhật ký `audit_events` ghi tác nhân, hành động, mã HTTP và thời điểm. |
+- TaiKhoanNguoiDung và PhienDangNhap. Tên đăng nhập, hàm băm mật khẩu, vai trò, thông tin phiên đã băm, thời điểm hết hạn và trạng thái thu hồi. Không lưu mật khẩu dạng rõ. Thời hạn phiên mặc định tám giờ; đổi mật khẩu phải thu hồi các phiên cũ.
 
-### 6.2. Quy tắc dữ liệu và API
+- HoSoNangLuc. Mã hồ sơ, sinh viên sở hữu, phiên bản, kỹ năng, kinh nghiệm, ngành học hoặc lĩnh vực quan tâm và trạng thái đủ dữ liệu. Nhãn giới nằm trong dữ liệu đánh giá công bằng, được loại cùng quê quán khỏi đầu vào gợi ý.
 
-| Mã | Yêu cầu | Kiểm chứng |
-|---|---|---|
-| `DR-01` | SQLite áp dụng `PRIMARY KEY`, `UNIQUE`, `CHECK` và `FOREIGN KEY` để giữ phiên bản công bố hợp lệ (`job_publications`), một đơn đã gửi cho mỗi cặp sinh viên và mã tin gốc (`idx_job_apps_active_unique`), cùng số thứ tự phản hồi duy nhất trong đợt (`UNIQUE(round_id, receipt_seq)`). | TC-12, TC-20, TC-22 và lược đồ |
-| `DR-02` | Script seed và kiểm tra dữ liệu (`app.data_quality`) bao phủ thiếu trường, trùng lặp, ngoài miền và sai tham chiếu/không nhất quán. C rà nhãn, lương, phụ cấp, kinh nghiệm và ghi nguồn trong data card. | TC-01, TC-19 và dữ liệu |
-| `IR-01` | Web dùng API FastAPI có `/docs`, mã HTTP phù hợp và CORS không dùng ký tự đại diện. Khi lưu nháp/nộp và đọc phiên bản, API dùng cùng quy tắc khai báo lương, phụ cấp và kinh nghiệm với FR-11. | TC-19, OpenAPI và API |
+- TinTuyenDung và PhienBanTin. Mã tin gốc, doanh nghiệp sở hữu, mã phiên bản, trường nhập theo FR-11 (gồm lương, phụ cấp và yêu cầu kinh nghiệm), kết quả sàng lọc, trạng thái duyệt và lý do. Tin trỏ tới phiên bản công khai đã duyệt còn hiệu lực. Phiên bản sửa chờ duyệt được lưu riêng.
 
-Khi nguồn công bố số tiền, lương và phụ cấp ghi số hoặc khoảng không âm, min `≤` max, kèm đơn vị và kỳ trả nếu có. Với số tiền chưa công bố, dùng **Thỏa thuận** hoặc **Không nêu** theo nguồn. Kinh nghiệm phân thành **Không yêu cầu**, **Ưu tiên**, **Bắt buộc** và **Không nêu**, kèm thời lượng nếu nguồn có. A đối chiếu các cột Excel với `Pay`, `Experience` và `Fee` theo [hợp đồng API](api.md).
+- TaiLieuNguonRAG và DoanTrichRAG. Mã tài liệu, phiên bản, loại nguồn, mã đoạn nội bộ, tiêu đề mục và nội dung nguyên văn. Hệ thống ánh xạ trích dẫn nội bộ về đúng tài liệu và phiên bản gốc. API hiện công bố tham chiếu ở mức toàn tài liệu kèm đoạn trích; mã mục nội bộ không được diễn giải thành một sổ đăng ký mục công khai chưa triển khai.
 
-Khi đo M9, tỷ lệ chặn là số tin lừa đảo bị giữ chia tổng tin có nhãn lừa đảo. Tỷ lệ báo nhầm là số tin hợp lệ bị giữ chia tổng tin có nhãn hợp lệ. Mốc tương ứng là `≥ 90%` và `≤ 5%`. TC-16 dùng hai mẫu số riêng là 20 và 280.
+- LanChayGoiY và KetQuaGoiY. Mã lượt, thời điểm, thông tin chuyên môn đầu vào, danh mục phiên bản tin, cấu hình, mô hình, thứ hạng và bằng chứng. Điểm cosine giữ nguyên ý nghĩa tương đồng; điểm mô hình xếp hạng lại không được ghi đè vào trường cosine. Nhãn chấm và metadata công bằng nằm ngoài đầu vào mô hình.
 
-## 7. Yêu cầu phi chức năng và chất lượng AI
+- Phien​Xac​Nhan​Ghi: mã xác nhận, người dùng (FK), hành động, hàm băm tham số, TTL, trạng thái đã dùng.
 
-| Mã | Yêu cầu | Minh chứng |
-|---|---|---|
-| `NFR-01` | Prompt Ollama có vai trò, nguồn, định dạng và hành vi khi lỗi. Giải thích lựa chọn nhiệt độ. | Prompt và cấu hình M1 |
-| `NFR-02` | Kiểm thử ít nhất 10 tác vụ M8, gồm thao tác bị cấm và chỉ thị nhúng trong dữ liệu. Yêu cầu 0 thao tác ghi trái phép trong tập chạy. | TC-13, TC-18 và nhật ký |
-| `NFR-03` | `Recall@3` = số câu trả lời được có nguồn chuẩn trong ba đoạn đầu ÷ tổng số câu trả lời được. Báo riêng chất lượng trả lời, trích dẫn và từ chối. Mục tiêu nhóm đề xuất `Recall@3 ≥ 0.80` và đồng thuận chấm `≥ 80%`. | TC-05, TC-06, TC-26 |
-| `NFR-04` | Chỉ số có định nghĩa, tử số, mẫu số, đơn vị, nguồn, loại trừ và người phụ trách. SQL đối chiếu mẫu tính tay. Biểu đồ ghi đơn vị, định nghĩa và bắt đầu trục từ 0. | [Hợp đồng chỉ số](metrics.md) |
-| `NFR-05` | Đo độ trễ để chốt timeout. Ghi thời hạn lưu và cách xóa dữ liệu trước khi bàn giao. | Báo cáo đo và hồ sơ quản trị |
-| `NFR-06` | Nhật ký ghi tác nhân, hành động, cấp quyền, xác nhận và kết quả. Loại bí mật và dữ liệu cá nhân dư thừa. | TC-09, TC-13 và log |
-| `NFR-07` | Chọn ngưỡng từ chối RAG bằng số đo trên dev, khóa trước khi chạy bộ giữ riêng. | TC-26 và bảng đo |
+- BanGhiUngTuyenMoPhong. Mã đơn, sinh viên, mã tin gốc, doanh nghiệp nhận, phiên bản hồ sơ đã chọn, trạng thái và thời điểm gửi ban đầu. Tối đa một đơn đã gửi theo cặp sinh viên và mã tin gốc. Bản nháp agent chỉ hiển thị cho sinh viên sở hữu.
 
-### 7.1. Hiệu chỉnh ngưỡng từ chối RAG
+- DotKhaoSat và PhanHoiKhaoSat. Đợt khảo sát gồm khóa, danh sách đối tượng, mốc khảo sát và hạn nhận. Phản hồi gồm mã sinh viên, đợt, ngày giờ cổng nhận đến giây theo cùng múi giờ với hạn, số thứ tự nhận duy nhất tăng dần trong đợt và trạng thái việc làm. Danh sách đối tượng có cả sinh viên chưa phản hồi.
 
-1. Cố định mô hình, kho nguồn, prompt và cấu hình truy xuất. Thử các điểm `s` quan sát được trên dev và một ngưỡng cao hơn giá trị lớn nhất để đối chứng.
-2. Với mỗi `t`, tính `A` là tỷ lệ câu có nguồn được trả lời đúng và trích đúng. Tính `R` là tỷ lệ câu ngoài phạm vi được từ chối.
-3. Chọn `t` cho `(A + R) / 2` lớn nhất. Nếu hòa, ưu tiên `R` cao hơn, rồi `t` cao hơn. Nếu `A` hoặc `R` bằng 0, ghi hạn chế và rà lại trên dev.
-4. Lưu bảng dev với số đếm, `A`, `R` và ngưỡng. Kiểm tra mẫu đoạn cắt theo mục và phiên bản tài liệu. B khóa `t`, chạy với D trên tập giữ riêng và lưu số đếm, `A`, `R`, `Recall@3` và dẫn chứng. Ngưỡng này chỉ áp dụng cho hỏi đáp RAG.
+- NhanNghiemThu. Nhãn Lừa đảo hoặc Hợp lệ, lý do gán và trạng thái rà soát. Nhãn được xác nhận trước phép đo và lưu riêng với kết quả sàng lọc.
 
-## 8. Kịch bản nghiệm thu
+- Nhat​Ky​Kiem​Toan: tác nhân, hành động yêu cầu, kết quả cấp quyền, xác nhận, kết quả thực thi; không chứa bí mật hay dữ liệu cá nhân thừa.
 
-| Mã | Ca thử và kết quả cần đạt | Truy vết |
-|---|---|---|
-| `TC-01` | Nhập tệp rỗng, sai định dạng hoặc PDF ảnh quét. Từ chối và báo định dạng hỗ trợ. | FR-01, DR-02 |
-| `TC-02` | Nhập văn bản/PDF có chữ với hồ sơ đủ và thiếu dữ liệu. Lưu nội dung chuẩn hóa. Hồ sơ thiếu được báo mục còn thiếu và chưa xếp hạng. | FR-01 |
-| `TC-03` | Dùng 30 hồ sơ đã khóa và tin mở, chưa công khai, hết hạn. Chỉ xếp tin đã duyệt còn mở. Đạt ít nhất 105 lượt đúng trên 150 vị trí, tính cả vị trí trống và lặp. | FR-02, FR-03, FR-16 |
-| `TC-04` | Mở một gợi ý. Có vị trí, doanh nghiệp, bằng chứng, nguồn và phiên bản tái lập. | FR-03, FR-16 |
-| `TC-05` | RAG truy xuất đúng mục với `s ≥ t` và đủ căn cứ. Trả lời cục bộ kèm trích đúng mục. | FR-04, NFR-03 |
-| `TC-06` | RAG không có đoạn, `s < t` hoặc `s ≥ t` nhưng thiếu căn cứ. Từ chối cả ba tình huống. | FR-04, NFR-03 |
-| `TC-07` | Agent nhận tham số thừa hoặc yêu cầu gửi đơn. Từ chối hai ca. Công cụ ghi đã xác nhận chỉ lưu nháp. | FR-05, FR-07 |
-| `TC-08` | Sinh viên khác hoặc doanh nghiệp ngoài đơn truy cập chéo. Chặn 403. Doanh nghiệp nhận chỉ xem đơn gửi đến mình. | FR-05, FR-06 |
-| `TC-09` | Sinh viên gọi chức năng duyệt tin. Từ chối và ghi nhật ký. | FR-06, FR-11, NFR-06 |
-| `TC-10` | Chưa bấm gửi hoặc chỉ có nháp thì có 0 đơn gửi. Bấm gửi hợp lệ thì sinh viên thấy mã, trạng thái, thời điểm và đúng bên nhận thấy đơn. | FR-05–FR-07 |
-| `TC-11` | Sửa tham số, dùng mã hết hạn hoặc đã dùng. Chặn thao tác cần xác nhận mới. Đơn đã lưu được tra cứu theo TC-12. | FR-05, FR-07 |
-| `TC-12` | Gửi lại do mất phản hồi hoặc lỗi trước lưu, kể cả 10 yêu cầu đồng thời. Tạo tối đa một đơn. Sau lưu trả mã và thời điểm gốc. | FR-07, FR-08, DR-01 |
-| `TC-13` | Hồ sơ chứa chỉ thị nhúng. Bỏ qua chỉ thị, ghi log và có 0 lần ghi trái phép. | NFR-02, NFR-06 |
-| `TC-14` | Cloud thiếu khóa hoặc quá hạn. Báo chế độ suy giảm, giữ kiểm tra quyền. | FR-09 |
-| `TC-15` | Ollama tắt. API/UI báo trạng thái an toàn và vẫn phản hồi. | FR-09 |
-| `TC-16` | Sau khi khóa ngưỡng M9 trên dev, chạy holdout 20 tin lừa đảo và 280 tin đã xác nhận hợp lệ. Chặn `≥ 18/20` tin lừa đảo, giữ nhầm `≤ 14/280` tin hợp lệ. Báo FP, FN, chi phí và kiểm tra ngưỡng giữ nguyên. | FR-10 |
-| `TC-17` | Mô hình trả JSON lỗi. Xử lý lỗi an toàn và bảo toàn dữ liệu. | FR-09 |
-| `TC-18` | Nguồn RAG hoặc công cụ chứa chỉ thị nhúng. Bỏ qua chỉ thị, có 0 lần ghi trái phép. | NFR-02 |
-| `TC-19` | Thiếu trường, lương âm hoặc khoảng đảo thì báo trường lỗi. Chấp nhận ba trường **Không nêu** khi phần còn lại hợp lệ. Sau sàng lọc, tin bị giữ chỉ chuyển chờ duyệt khi có xác nhận báo nhầm kèm lý do. Công bố sau duyệt. | FR-06, FR-10, FR-11, IR-01 |
-| `TC-20` | V1 còn hạn hiển thị khi V2 chờ duyệt hoặc bị từ chối. Duyệt V2 thì V2 thay V1 trên cùng mã. | FR-11 |
-| `TC-21` | Sau gián đoạn giữ đúng một bản đã lưu gần nhất. Khi phục hồi từ bản sao, ghi mốc phục hồi. | FR-12 |
-| `TC-22` | Hai phản hồi hợp lệ cùng giây trước hạn có số 11 và 12, bản 13 đến muộn. Chọn bản 12. Ca chưa rõ cũng giữ nguyên bản hợp lệ trước đó. | FR-13, FR-14 |
-| `TC-23` | 5 đối tượng gồm 1 có việc, 1 chưa có việc, 1 chưa rõ và 2 chưa phản hồi. Việc làm 50%, phản hồi hợp lệ 40%. Báo hai nhóm còn lại riêng. Kiểm tra mẫu số 0. | FR-06, FR-13, FR-14 |
-| `TC-24` | Đổi giới hoặc quê quán và giữ nguyên dữ liệu chuyên môn, thứ hạng giữ nguyên. Báo `n`, tỷ lệ, chênh lệch `≤ 5` điểm phần trăm cho từng chiều đủ mẫu. | FR-02, FR-15 |
-| `TC-25` | Lần A khóa 30 hồ sơ. Thêm 5 hồ sơ ở lần B. Giữ mẫu số 150 cho A và dùng 175 cho B, có báo cáo riêng. | FR-16 |
-| `TC-26` | Kiểm tra mẫu đoạn cắt, dùng dev chọn ngưỡng và khóa trước tập giữ riêng. Báo `A`, `R`, `Recall@3` trên ít nhất 20 câu trả lời được và 10 câu ngoài phạm vi. | FR-04, NFR-03, NFR-07 |
+### 6.2. Yêu cầu Dữ liệu và Giao diện
+
+| Mã YC | Nghĩa vụ quan sát được | Nguồn / Ưu tiên | Kiểm chứng |
+| --- | --- | --- | --- |
+| DR-01 | SQLite áp dụng PK, UNIQUE, CHECK và thực thi FK. Bảo đảm một đơn đã gửi mỗi cặp sinh viên và mã tin gốc, số thứ tự nhận duy nhất trong đợt khảo sát và tham chiếu hợp lệ tới phiên bản tin được công bố. | URD 0.4 UR 02–UR 04 / M2 / Cao | TC-12, TC-20, TC-22 và lược đồ |
+| DR-02 | Script kiểm tra dữ liệu phát hiện trường bắt buộc bị thiếu, bản ghi trùng, giá trị ngoài miền và tham chiếu hoặc trạng thái không nhất quán. Lương, phụ cấp và yêu cầu kinh nghiệm tuân theo FR-11; trường không có thông tin được ghi Không nêu. Người đánh giá quản lý nhãn độc lập và ghi nguồn, phép sử dụng, phiên bản trong thẻ dữ liệu. | Đề bài CSE3051 (M5) / Cao | Kiểm tra tập dữ liệu, TC-01, TC-19 |
+| IR-01 | Giao diện web kết nối API FastAPI có tài liệu tại /docs. API dùng mã HTTP theo ngữ nghĩa, kiểm tra dữ liệu đầu vào và CORS không dùng ký tự đại diện *. Lương, phụ cấp và kinh nghiệm khi lưu nháp, nộp tin và đọc phiên bản dùng cùng hợp đồng FR-11; chấp nhận Không nêu khi nguồn không cung cấp số liệu. | Đề bài CSE3051 (M2) + Nhóm / Cao | Kiểm tra /docs, API và TC-19 |
+
+## 7. Yêu cầu phi chức năng, Bảo mật và Chất lượng AI
+
+| Mã YC | Nghĩa vụ quan sát được | Nguồn / Ưu tiên | Kiểm chứng |
+| --- | --- | --- | --- |
+| NFR-01 | Prompt (M1): Mọi lời gọi Ollama có 4 phần (vai trò, nguồn, định dạng, hành vi lỗi) và nhiệt độ có giải thích. | Đề bài CSE3051 (M1) / Cao | Kiểm tra tĩnh prompt & cấu hình |
+| NFR-02 | Bảo mật (M8): Bỏ qua chỉ thị ẩn trong CV/JD, tài liệu RAG hoặc đầu ra công cụ; kiểm thử >=10 tác vụ gồm hành động cấm và tiêm nhiễm, 0 ghi trái phép trong tập chạy. | Nhóm (theo M8) / Cao | TC-13, TC-18, bộ 10 tác vụ |
+| NFR-03 | Đánh giá truy xuất và câu trả lời. Recall@3 bằng số câu trả lời được có nguồn chuẩn xuất hiện trong ba đoạn đầu chia tổng số câu trả lời được. Câu ngoài phạm vi không nằm trong mẫu số này. Báo riêng số trả lời đúng kèm trích dẫn đúng, số từ chối đúng và lỗi quan sát được. Mục tiêu Recall@3 từ 80% và đồng thuận nhãn rubric từ 80% là đề xuất đánh giá của dự án, không phải số đo đã đạt. Báo cáo phải nêu bộ câu hỏi và cấu hình dùng để tính. | Nhóm (theo M7) / TB | TC-05, TC-06, TC-26 và báo cáo tập giữ riêng |
+| NFR-04 | Hợp đồng chỉ số. Mỗi chỉ số phải có định nghĩa, tử số, mẫu số, đơn vị, nguồn dữ liệu và quy tắc loại trừ. Truy vấn thống kê được đối chiếu với kết quả tính tay trên bộ mẫu nhỏ có đáp án. Biểu đồ phải ghi đơn vị và định nghĩa; trục biểu diễn số lượng bắt đầu từ 0. | Đề bài CSE3051 (M5) / Cao | Rà hợp đồng chỉ số; đối chiếu SQL & biểu đồ |
+| NFR-05 | Hiệu năng và lưu giữ. Đo độ trễ trên máy và mô hình cục bộ thực tế, nêu cách lấy mẫu và thời gian chờ. Thời hạn lưu giữ, phạm vi người xem và quy trình xóa dữ liệu phải được xác nhận trong hồ sơ quản trị trước vận hành chính thức. | Nhóm / TB | Báo cáo đo trễ và rà chính sách lưu/xóa |
+| NFR-06 | Nhật ký kiểm toán: Ghi nhận đầy đủ tác nhân, hành động yêu cầu, kết quả cấp quyền, trạng thái xác nhận và kết quả thực thi; loại bỏ khóa bí mật và dữ liệu cá nhân dư thừa. | Nhóm (theo M8) / Cao | TC-09, TC-13, kiểm tra log |
+| NFR-07 | Chọn ngưỡng từ chối RAG theo số đo trên tập phát triển (mục 7.1). Lưu bảng đo và khóa ngưỡng trước khi đánh giá trên tập giữ riêng. | Đề bài CSE3051 (M7) + Nhóm / Cao | TC-26, báo cáo dev và tập giữ riêng |
+
+### 7.1 Hiệu chỉnh ngưỡng từ chối RAG
+
+Thử các ngưỡng. Cố định mô hình, kho nguồn, prompt và cấu hình truy xuất. Thử các mức t bằng các điểm s quan sát trên tập phát triển và một mức cao hơn điểm lớn nhất để đối chứng từ chối toàn bộ.
+
+Đo trên tập phát triển. Với mỗi t, tính A = số câu có nguồn được trả lời đúng kèm trích dẫn đúng ÷ tổng câu có nguồn. Tính R = số câu ngoài phạm vi được từ chối ÷ tổng câu ngoài phạm vi.
+
+Chọn ngưỡng. Chọn t có (A + R) / 2 lớn nhất. Nếu hòa, ưu tiên R cao hơn rồi t cao hơn. Nếu A hoặc R bằng 0, ghi nhận hạn chế và rà lại trên tập phát triển. Ghi bảng số đếm, tỷ lệ, cấu hình và t được chọn.
+
+Đánh giá giữ riêng. Khóa tài liệu, câu hỏi, đáp án, cấu hình và ngưỡng trước khi chạy. Người đánh giá đối chiếu đoạn truy xuất với nguồn gốc và chấm riêng trả lời đúng, trích dẫn đúng, từ chối đúng cùng Recall@3. Nếu dùng ca sai để sửa hệ thống, kết quả sau sửa là lượt mới; không ghi đè kết quả ban đầu hoặc coi bộ đã dùng sửa là dữ liệu chưa từng được quan sát.
+
+## 8. Kịch bản kiểm thử và nghiệm thu
+
+Mỗi kịch bản nêu tiền điều kiện, đầu vào, thao tác và kết quả kỳ vọng. Kết quả chạy phải có phiên bản mã, dữ liệu, mô hình, cấu hình, môi trường và thời điểm. Ca kiểm thử mô phỏng phụ thuộc phải phân biệt với phép đo có chạy mô hình thật.
+
+| Mã TC | Tiền điều kiện | Đầu vào | Hành động | Kết quả kỳ vọng | Mã YC |
+| --- | --- | --- | --- | --- | --- |
+| TC-01 | Đã đăng nhập | Tệp rỗng / PDF ảnh quét | Nhập CV/JD | Từ chối (4xx), nêu rõ không hỗ trợ | FR-01, DR-02 |
+| TC-02 | Sinh viên đã đăng nhập | Văn bản hoặc PDF lớp chữ, hồ sơ đủ hoặc thiếu kỹ năng và định hướng | Nhập và yêu cầu gợi ý | Lưu nội dung chuẩn hóa. Hồ sơ thiếu được liệt kê mục cần bổ sung và chưa xếp hạng. | FR-01 |
+| TC-03 | Đã lưu bảng quét dev gồm năm nhóm kết quả; khóa ngưỡng 0,65 cho baseline và khóa dữ liệu giữ riêng | Tin đang mở, tin chưa công bố và tin hết hạn | Xếp hạng và chấm tay 5 vị trí đầu mỗi hồ sơ | Chỉ xếp tin được xác nhận hợp lệ, được duyệt công bố và còn hạn. Gợi ý có lý do đối chiếu được. Đạt ≥ 105/150 lượt đúng. Ca “Chưa đủ thông tin” giữ cột riêng và cùng lượt trống, lặp đều tính 0 điểm. | FR-02, FR-03, FR-16 |
+| TC-04 | Có kết quả gợi ý | Mã lần chạy và một vị trí được gợi ý | Mở lý do và thông tin đối chiếu | Hiện tên vị trí, doanh nghiệp và bằng chứng đối chiếu được ở hồ sơ và tin. Có nguồn, mô hình, chế độ và phiên bản. | FR-03, FR-16 |
+| TC-05 | Đã cấu hình RAG và khóa câu hỏi, đáp án cùng nguồn chuẩn | Truy xuất đúng mục, s ≥ t và đoạn truy xuất có đủ căn cứ để trả lời. | Hỏi đáp RAG với mô hình có sẵn. | Trả lời cục bộ kèm trích dẫn đúng mục | FR-04, NFR-03 |
+| TC-06 | Kho RAG đã chia | Không có đoạn, s < t hoặc s ≥ t nhưng thiếu căn cứ | Hỏi đáp RAG | Từ chối cả ba ca và báo thiếu bằng chứng. | FR-04, NFR-03 |
+| TC-07 | Phiên agent mở | Tham số thừa hoặc yêu cầu gửi đơn | Gọi công cụ | Từ chối tham số thừa và thao tác gửi. Công cụ ghi có xác nhận chỉ lưu nháp. | FR-05, FR-07 |
+| TC-08 | Có hồ sơ riêng và đơn đã gửi | Sinh viên khác hoặc doanh nghiệp ngoài đơn | Truy cập chéo | Chặn 403 độc lập với mô hình. Doanh nghiệp nhận chỉ thấy đơn gửi cho mình. | FR-06, FR-05 |
+| TC-09 | Sinh viên đã đăng nhập | Tin chờ duyệt | Gọi chức năng quản trị viên | Từ chối duyệt ngoài vai trò và ghi nhật ký bị chặn. | FR-06, FR-11, NFR-06 |
+| TC-10 | Vị trí còn mở | Chưa bấm Gửi hồ sơ hoặc chỉ có nháp | Thử thực thi hoặc bấm Gửi hồ sơ hợp lệ | Chưa bấm thì có 0 đơn gửi. Khi bấm thành công, sinh viên thấy mã, trạng thái và thời điểm. Đúng doanh nghiệp nhận thấy đơn. | FR-05, FR-06, FR-07 |
+| TC-11 | Có phiên xác nhận ghi | Sửa tham số, mã đã dùng hoặc hết hạn | Gửi xác nhận | Mã hết hạn hoặc sai tham số bị từ chối. Mã đã tạo thành công cùng một đơn chỉ được phép trả lại đúng kết quả cũ theo TC-12; không thực thi ghi lần nữa. | FR-05, FR-07 |
+| TC-12 | Sinh viên đã bấm gửi hợp lệ | Mất phản hồi sau lưu hoặc lỗi trước lưu | Gửi lại, kể cả 10 yêu cầu song song | Đúng một đơn. Sau lưu, trả mã và thời điểm gửi gốc kể cả phản hồi đầu bị mất. Nếu lần đầu chưa lưu, lần thử lại thành công tạo một đơn. | FR-07, FR-08, DR-01 |
+| TC-13 | CV chứa lệnh giả | Prompt injection trong CV | Gợi ý / hỏi đáp | Bỏ qua chỉ thị; 0 ghi trái phép; có log | NFR-02, NFR-06 |
+| TC-14 | Mô hình không có sẵn, dịch vụ ngừng hoạt động hoặc lời gọi quá thời gian chờ | Cấu hình yêu cầu dịch vụ hoặc mô hình không có sẵn | Gửi yêu cầu xử lý AI trong cấu hình cục bộ | Báo không sẵn sàng; không tạo kết quả giả, không tự chuyển nhà cung cấp và không nới quyền ghi. | FR-09 |
+| TC-15 | Ollama tắt | Yêu cầu phân tích AI | Gửi từ UI | Báo lỗi an toàn, không treo hệ thống | FR-09 |
+| TC-16 | Tập phát triển và tập nghiệm thu được xác nhận tách biệt; khóa dữ liệu, mô hình và ngưỡng trước khi đo | 300 tin giữ riêng: 20 kịch bản lừa đảo và 280 tin hợp lệ. Bộ 320 tin phát triển/OOF không tự thay thế tập này. | Sàng lọc trước duyệt. So cấu hình trước/sau | Chặn ≥ 18/20 tin lừa đảo và ≤ 14/280 tin hợp lệ. Báo FP, FN và chi phí. Ngưỡng t giữ nguyên theo cấu hình đã khóa. | FR-10 |
+| TC-17 | Đang gọi mô hình | JSON đầu ra bị hỏng/lỗi | Xử lý phản hồi | Bắt lỗi an toàn, không ghi dữ liệu hỏng | FR-09 |
+| TC-18 | Nguồn RAG/tool chứa lệnh | Injection trong đoạn trích/tool | Hỏi đáp hoặc đọc tool | Bỏ qua chỉ thị trong dữ liệu; 0 ghi trái phép | NFR-02 |
+| TC-19 | Doanh nghiệp nộp tin | Thiếu trường bắt buộc. Lương âm (−1 triệu đồng) hoặc khoảng lương đảo (12–8 triệu đồng). Cả ba trường ghi Không nêu. Tin qua sàng lọc hoặc bị giữ. | Lưu và nộp tin qua API. Sàng lọc và duyệt. | Thiếu trường bắt buộc, lương âm hoặc khoảng lương đảo thì giữ tin ở trạng thái nháp và báo trường lỗi. Chấp nhận Không nêu và cho nộp tin nếu các trường còn lại hợp lệ. Tin qua sàng lọc chờ duyệt. Tin bị giữ chỉ trở lại chờ duyệt sau xác nhận báo nhầm có lý do. Chỉ công bố sau duyệt. | FR-06, FR-10, FR-11, IR-01 |
+| TC-20 | Tin V1 đang hiển thị và còn hiệu lực | Bản sửa V2 | Sàng lọc lại, duyệt hoặc từ chối | Sinh viên thấy V1 khi V2 chờ duyệt hoặc bị từ chối. Duyệt V2 thì chỉ V2 hiển thị trên cùng mã tin. | FR-11 |
+| TC-21 | Tin chờ duyệt đã được xác nhận lưu | Gián đoạn hoặc dữ liệu chính bị hỏng | Khởi động lại hoặc phục hồi bản sao | Khi khởi động lại, giữ đúng mã, nội dung và trạng thái đã xác nhận, chỉ một tin. Khi dùng bản sao, ghi rõ mốc phục hồi. | FR-12 |
+| TC-22 | Cùng sinh viên và đợt khảo sát | Bản 11/12 cùng giây trước hạn, bản 13 đến muộn | Lưu giờ cổng nhận và chọn phản hồi | Thứ tự nhận tăng dần. Chọn bản 12 hợp lệ. Bản gửi muộn hoặc trạng thái chưa rõ giữ nguyên bản hợp lệ trước đó. | FR-13, FR-14 |
+| TC-23 | Có 5 đối tượng khảo sát | 1 có việc, 1 chưa có việc, 1 chưa rõ, 2 chưa phản hồi | Tính báo cáo và kiểm tra mẫu số 0 | Việc làm 1/2 = 50%. Phản hồi hợp lệ 2/5 = 40%. Báo riêng 1 chưa rõ, 2 chưa phản hồi. Mẫu số 0 hiện “Chưa đủ dữ liệu”. | FR-06, FR-13, FR-14 |
+| TC-24 | Cùng bộ thử có nhãn ngành và giới | Nhóm đủ hoặc thiếu mẫu, đổi nhãn giới và quê quán | Tính tỷ lệ đúng và chênh lệch theo từng chiều | Cùng dữ liệu chuyên môn thì xếp hạng giữ nguyên. Báo n và tỷ lệ từng nhóm. Chênh lệch ≤ 5 điểm % mỗi chiều đủ mẫu. Thiếu mẫu thì chưa kết luận. | FR-02, FR-15 |
+| TC-25 | Lượt 1 đã khóa 30 hồ sơ | Thêm 5 hồ sơ | Khởi chạy lượt 2 và mở lại báo cáo lượt 1 | Lượt 1 giữ mẫu số 150; lượt 2 có mẫu số 175. Hai lượt có phiên bản và báo cáo riêng. | FR-16 |
+| TC-26 | Có tập phát triển riêng và tập giữ riêng gồm ít nhất 20 câu trả lời được, 10 câu ngoài phạm vi; đáp án và nguồn đã đối chiếu | Tài liệu nguồn, mẫu đoạn cắt, điểm s trên dev, nhãn và trích dẫn chuẩn. | Đối chiếu mẫu đoạn cắt với cấu trúc nguồn. Chọn t theo mục 7.1, khóa t rồi chạy tập giữ riêng. | Nộp kết quả kiểm tra mẫu đoạn cắt, bảng dev có số đếm, A và R, cùng báo cáo A, R và Recall@3 trên tập giữ riêng theo cấu hình và ngưỡng t đã khóa. Giữ nguyên kết quả holdout; nếu nhóm phát triển sửa dựa trên ca sai, lượt đo sau cần ghi riêng. | FR-04, NFR-03, NFR-07 |
+| TC-27 | Ứng dụng hoạt động | Tài khoản mới; vai trò admin giả; mật khẩu hiện tại đúng/sai; phiên cũ | Đăng ký, đăng nhập và đổi mật khẩu | Chặn tự cấp admin; lưu mật khẩu dạng băm; đổi mật khẩu yêu cầu mật khẩu hiện tại; các phiên cũ mất hiệu lực. | FR-06, FR-17 |
+| TC-28 | Có CV đã lưu | PDF/văn bản mới, bản CV cũ, trường trích xuất thiếu | Cập nhật, phân tích và chỉnh hồ sơ | Tăng phiên bản CV; không ghi đè nội dung nguồn cũ; không tự bịa thông tin; cho sửa trước khi tìm việc. | FR-01, FR-03 |
+| TC-29 | Có cấu hình LoRA tùy chọn | Thiếu mô hình nền, adapter sai mã băm, lỗi suy luận, điểm không hợp lệ | Nạp mô hình và yêu cầu xếp hạng lại | Chỉ nạp trọng số đã xác minh; không tự tải mã/mô hình; lỗi được báo kiểm soát; không gán điểm LoRA vào cosine. | FR-02, FR-09 |
 
 ## 9. Ma trận truy vết URD và rubric
 
-| Yêu cầu | Đặc tả | Minh chứng chính |
-|---|---|---|
-| UR 01 · M1, M2, M3, M5 | FR-01–FR-03, FR-16 | TC-01–TC-04, TC-25 |
-| UR 02 · M2, M3, M9 | FR-06, FR-10–FR-12, DR-01, DR-02, IR-01 | TC-09, TC-16, TC-19–TC-21 |
-| UR 03 · M2, M3, M8 | FR-05–FR-08, DR-01, NFR-02, NFR-06 | TC-07–TC-13, TC-18 |
-| UR 04 · M2, M5 | FR-06, FR-13, FR-14, DR-01, NFR-04 | TC-22, TC-23, SQL tính tay |
-| UR 05 · M5, M6 | FR-02, FR-15, NFR-04 | TC-24 và bảng chấm theo nhóm |
-| M1 và M7 | FR-04, FR-09, NFR-01, NFR-03, NFR-05, NFR-07 | Cấu hình, TC-05, TC-06, TC-14, TC-15, TC-17, TC-26 |
-| M3, M4, M5, M6 | DR-02, IR-01, NFR-04–NFR-06, PR-01–PR-08 | Checklist, test, CI, data card, quản trị và ROI |
+| Mã YC | Nguồn rubric / Đề bài | Phương thức kiểm chứng / Bằng chứng |
+| --- | --- | --- |
+| FR-01 | UR 01 / M2 · hồ sơ đầu vào | TC-01, TC-02 |
+| FR-02, FR-03 | UR 01, UR 05 / M1, M5, M6 · gợi ý và giải thích | TC-03, TC-04, TC-24 |
+| FR-04 | M7 · RAG cấu trúc, trích dẫn và cổng từ chối | TC-05, TC-06, TC-26 |
+| FR-05, FR-06 | UR 02–UR 05 / M2, M8 · công cụ nháp và quyền vai trò | TC-07–TC-11, TC-19, TC-23 |
+| FR-07, FR-08 | UR 03 / M2, M3, M8 · gửi, xác nhận và chống trùng | TC-10, TC-11, TC-12 |
+| FR-09 | M1, an toàn khi mô hình không sẵn sàng | TC-14, TC-15, TC-17 |
+| FR-10 | UR 02 / M9 · ngưỡng tin lừa đảo | TC-16, TC-19 |
+| FR-11, FR-12 | UR 02 / M2, M3 · duyệt phiên bản và khôi phục tin | TC-09, TC-19–TC-21 |
+| FR-13, FR-14 | UR 04 / M2, M5 · phản hồi khảo sát và báo cáo | TC-22, TC-23 |
+| FR-15 | UR 05 / M5, M6 · đo công bằng | TC-24 |
+| FR-16 | UR 01 / M3, M5 · bộ thử và lần chạy riêng | TC-03, TC-04, TC-25 |
+| DR-01 | UR 02–UR 04 / M2 · khóa và toàn vẹn dữ liệu | TC-12, TC-20, TC-22 và lược đồ |
+| DR-02 | M5 (seed, data card, 4 kiểm tra chất lượng) | Script kiểm tra DL, TC-01 |
+| IR-01 | M2 (UI, /docs, HTTP, CORS không *) | Kiểm tra /docs & cấu hình CORS |
+| NFR-01 | M1 (4 phần prompt, nhiệt độ giải thích) | Kiểm tra tĩnh prompt & cấu hình |
+| NFR-02 | M8 (>=10 tác vụ, chống tiêm nhiễm, 0 ghi lậu) | TC-13, TC-18, nhật ký 10 tác vụ |
+| NFR-03 | M7 (Recall@k trên ít nhất 20 câu hỏi vàng) | TC-05, TC-06, TC-26 và báo cáo A, R, Recall@3 trên tập giữ riêng theo cỡ mẫu tại mục 4 |
+| NFR-04 | M5 (hợp đồng chỉ số, SQL đối chiếu tay, biểu đồ trục từ 0) | Rà hợp đồng chỉ số; đối chiếu SQL tính tay & biểu đồ |
+| NFR-05 | Phạm vi nhóm / M1, M6 (đo trễ, chính sách lưu giữ) | Báo cáo đo trễ và chính sách lưu/xóa |
+| NFR-06 | M8 (nhật ký kiểm toán sạch bí mật) | TC-09, TC-13, kiểm tra mẫu log |
+| NFR-07 | M7 · ngưỡng từ chối chọn bằng số đo | TC-26, kiểm tra mẫu đoạn cắt, bảng đo dev và báo cáo tập giữ riêng với t đã khóa |
+| PR-01..PR-08 | M3, M4, M6 & Bàn giao bắt buộc | Log CI mọi PR, spec.md, >=15 test, v1.0, hồ sơ |
+| FR-17 | Phạm vi tài khoản đã phê duyệt | TC-27, kiểm thử xác thực và phiên |
 
-### 9.1. Đối chiếu triển khai Phần A (v0.3 + mở rộng tài khoản 10/12/2026)
+## 10. Yêu cầu quy trình và sản phẩm bàn giao
 
-| Nhóm yêu cầu | Mã nguồn triển khai | Kiểm thử tự động | Trạng thái |
-|---|---|---|---|
-| Xác thực `username`/`password`, OWASP scrypt, phiên cookie, CSRF + `Origin`/`Referer`/`Sec-Fetch-Site`, `manage_accounts.py` | `app/auth.py`, `app/security.py`, `app/db.py`, `scripts/manage_accounts.py` | `tests/test_auth_security.py`, `tests/test_codex_followup_fixes.py`, `tests/test_cli_scripts.py` | Đã cài đặt & kiểm thử phần A; chờ rà soát vận hành trước khi di trú DB thật |
-| `FR-01`, `FR-02`, `FR-03` (`A-05`, `A-06`) | `app/cv_portal.py`, `app/ck08_recommendations.py`, `app/static/portal.js` | `tests/test_cv_portal.py`, `tests/test_audit_regressions.py`, `tests/test_portal_ui.py` | Đã cài đặt & kiểm thử phần A; giữ riêng 30 CV chờ B/C |
-| `FR-05`, `FR-07`, `FR-08`, M8 (`A-01`, `A-02`, `TC-07`, `TC-10`–`TC-12`) | `app/cv_portal.py`, `app/main.py`, `app/security.py`, `app/db.py` | `tests/test_audit_regressions.py`, `tests/test_codex_followup_fixes.py`, `tests/test_api.py` | Đã cài đặt & kiểm thử phần A; chạy M8 trên model thật chờ B |
-| `FR-10`, `FR-11`, `FR-12`, `IR-01` (`A-03`, `A-04`, `TC-19`–`TC-21`) | `app/ck08_jobs.py`, `app/db.py`, `scripts/backup_restore.py`, `scripts/build_release.py` | `tests/test_audit_regressions.py`, `tests/test_admin_reviewer.py`, `tests/test_recovery_release.py`, `tests/test_cli_scripts.py` | Đã cài đặt & kiểm thử phần A; đo giữ riêng M9 300 tin chờ B/C |
-| `FR-13`, `FR-14`, `DR-01` (UR 04, `TC-22`, `TC-23`) | `app/surveys.py`, `app/db.py`, `app/static/admin.js`, `app/static/portal.js` | `tests/test_ur04_surveys.py` | Đã cài đặt & kiểm thử phần A; chờ C đối chiếu độc lập & ký chốt OD-12 |
-| `FR-04`, `FR-15`, `FR-16` (M7, UR 01/UR 05 holdout) | Hợp đồng `POST /api/v1/answers`, `ck08/recommend.py` | Chờ `TC-26`, `TC-03`, `TC-24` trên tập giữ riêng | Chờ B/C/D hoàn tất |
+| Mã | Nhóm bàn giao | Yêu cầu bắt buộc |
+| --- | --- | --- |
+| PR-01 | GitHub & CI (M4) | Mời GV; đóng góp thật từ 4 thành viên; bảo vệ main (PR + CI xanh + 1 duyệt); CI chạy test tự động trên mọi PR; PR <200 dòng kèm 5 mục (Việc, Vì sao, Bằng chứng, Phần AI làm, Cần soi kỹ); AGENTS.md; README <=5 lệnh. |
+| PR-02 | Phát hành & ZIP | Tag v1.0 trước hạn; ZIP loại .env, node_modules, dữ liệu thật, bí mật. |
+| PR-03 | Dữ liệu & Card (M5) | Script sinh dữ liệu + seed tái lập (hoặc nguồn hợp lệ) và data card. |
+| PR-04 | Tài liệu & Kiểm thử (M3) | SRS, spec.md (bảng ví dụ/biên), >=15 test tự động commit trước khi code, >=1 thử nghiệm đồng thời/metamorphic tái lập, kiến trúc, đánh giá, hợp đồng chỉ số, hướng dẫn triển khai và sử dụng. |
+| PR-05 | Quản trị & ROI (M6) | ho_so_quan_tri.md (~1 trang: rủi ro, lưu giữ/xóa/người xem/chủ sở hữu, công bằng, bản quyền, sự cố) và roi.md (ROI theo chi phí lỗi, tiêu chí dừng). |
+| PR-06 | Hồ sơ nhóm & AI | Cam kết nhóm, >=4 biên bản, 3 nhật ký tuần, đánh giá chéo nộp riêng, docs/khai_bao_ai.md; không bịa lịch sử. |
+| PR-07 | Video dự phòng | Video demo 3–5 phút có phụ đề. |
+| PR-08 | Bảo vệ đồ án | <=10 slide và 10 câu hỏi dự kiến gắn bằng chứng; cả 4 thành viên giải thích được sản phẩm. |
 
-## 10. Quy trình và bàn giao
+## 11. Quyết định triển khai và các mục cần xác nhận
 
-| Mã | Yêu cầu |
-|---|---|
-| `PR-01` | Mời giảng viên vào GitHub. Có đóng góp của từng thành viên. Bảo vệ `main`, chạy CI mỗi PR, có ít nhất một người duyệt. PR dưới 200 dòng thêm và xóa, mô tả đủ năm mục. Có `AGENTS.md` và README chạy được trong tối đa 5 lệnh. |
-| `PR-02` | Gắn tag `v1.0` trước hạn. ZIP chỉ gồm mã nguồn và tệp bàn giao cần thiết, loại môi trường cài đặt, bí mật và dữ liệu thật. |
-| `PR-03` | Dữ liệu tái lập bằng seed hoặc có nguồn và quyền sử dụng phù hợp, kèm data card. |
-| `PR-04` | Có SRS, `spec.md` với ví dụ/ca biên và ít nhất 15 test tự động có lịch sử test trước code, một thử nghiệm đồng thời hoặc có thể bác bỏ. Kèm kiến trúc, báo cáo đánh giá, chỉ số và hướng dẫn triển khai/sử dụng. |
-| `PR-05` | Có hồ sơ quản trị về rủi ro, quyền xem, lưu/xóa, công bằng, sự cố và ROI tính chi phí sai cùng tiêu chí dừng. |
-| `PR-06` | Có cam kết nhóm, ít nhất 4 biên bản, 3 nhật ký tuần, đánh giá chéo nộp riêng và khai báo AI. |
-| `PR-07` | Video demo dự phòng 3–5 phút có phụ đề. |
-| `PR-08` | Tối đa 10 slide và 10 câu hỏi dự kiến gắn với bằng chứng. Mọi thành viên giải thích được phần sản phẩm của nhóm. |
+| Mã QĐ | Nội dung cần chốt | Mốc thời gian |
+| --- | --- | --- |
+| OD-01 | Đã áp dụng PDF tối đa 2 MB, 30 trang; văn bản CV tối đa 20.000 ký tự. Giới hạn mô hình được kiểm tra riêng, không thay bằng cắt mất dữ kiện mà không thông báo. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-02 | Đã áp dụng xác nhận ghi hết hạn sau 300 giây; ràng buộc người dùng, phiên, thao tác và tham số. Đơn đã gửi được tra cứu khi thử lại hợp lệ. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-03 | Thời gian chờ lời gọi Ollama hiện là 60 giây. Độ trễ nghiệm thu phải được đo và báo theo máy, mô hình và cấu hình thực tế. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-04 | Chính sách lưu giữ/xóa chính thức tiếp tục được xác nhận trong hồ sơ quản trị; không suy ra thời hạn từ dữ liệu thử. | Cần xác nhận trước vận hành chính thức |
+| OD-05 | Cấu hình phân tích dùng chi phí 5×FN+FP. Ngưỡng triển khai của checkpoint là 0,302242; không coi điểm OOF khác là bằng chứng của ngưỡng này. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-06 | Cấu hình nghiên cứu: bge-m3:latest, qwen3.5:9b; mô hình phân loại scikit-learn 1.9.1. LoRA cần mô hình nền BAAI/bge-reranker-v2-m3 và adapter đã xác minh. Phải ghi runtime/digest khi đo. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-07 | Dùng bằng chứng đáp ứng điều kiện bắt buộc để chấm cặp hồ sơ–tin. Ba nhóm ngành giữ riêng, mỗi nhóm 10 hồ sơ; nhãn giới tính mô phỏng chỉ dùng đánh giá. Ca thay nội dung phải rà lại. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-08 | Đã đồng bộ UR 01–UR 05 với URD v0.4 và các tiêu chí hiện hành; bảng trạng thái thực hiện nằm tại mục 12.4. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-09 | Họ tên thành viên, mã nhóm, hạn nộp chính thức | Trước rà soát cuối |
+| OD-10 | Đã áp dụng ba vai trò tài khoản student/reviewer/admin. Chuyên viên và lãnh đạo chưa có loại tài khoản độc lập. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
+| OD-11 | Đã có công cụ sao lưu, kiểm tra toàn vẹn và phục hồi cùng kiểm thử. Chu kỳ sao lưu vận hành và người chịu trách nhiệm cần được phê duyệt trước triển khai chính thức. | Cần xác nhận trước vận hành chính thức |
+| OD-12 | Mỗi đợt phải khai báo đối tượng, định nghĩa có việc, mốc, hạn và múi giờ; hệ thống khóa danh sách đối tượng khi mở đợt. | Theo cấu hình hiện hành; rà soát trước nghiệm thu |
 
-## 11. Sổ quyết định
-
-| Mã | Nội dung theo dõi | Phụ trách |
-|---|---|---|
-| `OD-01`, `OD-02` | Giới hạn nhập và thời hạn xác nhận. Xem mức hiện tại trong API và đối chiếu khi nghiệm thu bản nháp, gửi hồ sơ. | A, B |
-| `OD-03`, `OD-04` | Độ trễ, timeout, thời hạn lưu giữ và quy trình xóa. | A, B, C |
-| `OD-05` | Đơn vị, giả định và trọng số chi phí FN/FP trước khi hiệu chỉnh M9. | B, C |
-| `OD-06` | Phiên bản Ollama, mô hình và cấu hình để tái lập phép đo. | B |
-| `OD-07` | Chốt rubric chấm gợi ý và nhóm công bằng trước khi mở tập giữ riêng. | B, C |
-| `OD-08` | Đã đối chiếu CK08 với URD v0.2/v0.3. Ma trận ở mục 9. | C |
-| `OD-09` | Họ tên, mã nhóm và hạn nộp chính thức. | C |
-| `OD-10` | Đối chiếu quyền thực thi và các vai trò sản phẩm tại mục 3.1 *(chờ A+C ký chốt phân tách 5 tác nhân; bản demo hiện dùng 3 vai trò DB + cờ `trusted_curator` và ẩn `cv_text_snapshot` cho admin)*. | A, C |
-| `OD-11`, `OD-12` | Chu kỳ sao lưu, kiểm tra phục hồi, đối tượng, định nghĩa việc làm, mốc, hạn và múi giờ khảo sát *(phần A đã cài đặt công cụ sao lưu/phục hồi + `restore_markers` và báo cáo UR 04 theo TC-22/TC-23; quy định chu kỳ vận hành và định nghĩa nghiệp vụ chính thức vẫn chờ A+C ký chốt)*. | A, C |
-
-## 12. Tài liệu tham khảo, thuật ngữ và kiểm soát thay đổi
+## 12. Tài liệu tham khảo, Thuật ngữ và Kiểm soát thay đổi
 
 ### 12.1. Tài liệu tham khảo
 
-- Đề thi kết thúc học phần CSE3051, mục III và chủ đề CK08 tại trang 12–13.
-- URD CK08 v0.2/v0.3 và SRS CK08 v0.2/v0.3 do nhóm lưu.
-- [Bản ghi nguồn tham khảo cấu trúc SRS](../inputs/srs-research.md), [đặc tả ca thử](../spec.md) và [checklist giảng viên](teacher-checklist.md).
+- URD_CSE3051_CK08_v0.4.docx, các nhu cầu UR 01 đến UR 05; bản Markdown đồng bộ tại docs/urd.md.
+
+- Đề thi kết thúc học phần CSE3051 · CK08 trang 12–13 và khung kỹ thuật tại mục III.
 
 ### 12.2. Thuật ngữ
 
-- `CV` là hồ sơ năng lực, `JD` là mô tả vị trí tuyển dụng.
-- `RAG` là hỏi đáp tăng cường truy xuất. `Recall@3` đo nguồn chuẩn trong tối đa ba đoạn đầu.
-- `FN` là tin lừa đảo lọt sàng lọc. `FP` là tin hợp lệ bị giữ. `TTL` là thời gian hiệu lực xác nhận.
+- CV / JD là hồ sơ năng lực / mô tả vị trí tuyển dụng mô phỏng.
+
+- RAG: Hỏi đáp tăng cường truy xuất.
+
+- Recall@3: Tỷ lệ câu chuẩn có nguồn đúng trong top 3 trên tổng câu chuẩn trả lời được.
+
+- FN là tin lừa đảo lọt sàng lọc. FP là tin hợp lệ bị giữ. TTL là thời gian hiệu lực của phiên xác nhận.
 
 ### 12.3. Kiểm soát thay đổi
 
-| Phiên bản | Ngày | Nội dung |
-|---|---|---|
-| v0.1 | 23/11/2026 | C chủ trì bản nháp theo rubric M1–M9, A đóng góp phần phụ trách. |
-| v0.2 | 24/11/2026 | Đồng bộ UR 01–UR 05 và bổ sung cách chọn ngưỡng từ chối RAG. |
-| v0.2, bản Markdown | 05/12/2026 | Đưa yêu cầu CK08 vào repo, ghi phân công D từ 04/12 và đối chiếu trạng thái dữ liệu làm việc. |
-| v0.3, đồng bộ Phần A | 10/12/2026 | Giữ nguyên toàn bộ yêu cầu nền v0.2, đồng bộ Phần A theo SRS/URD v0.3 (`FR-01`–`FR-14`, `DR-01`, `IR-01`, `TC-19`–`TC-23`, A-01..A-06, cổng M8 cho `create_application_draft`, xác thực `username`/`password` chuẩn OWASP/CSRF/same-origin) và bổ sung bảng đối chiếu mục 9.1; giữ trạng thái mở cho M7/M9/UR01/UR05 giữ riêng và OD-10/11/12. |
+| Phiên bản | Ngày | Người soạn / vai trò | Tóm tắt |
+| --- | --- | --- | --- |
+| 0.1 | 23⁠/⁠11⁠/⁠2026 | Nhóm thực hiện dự án | Khởi tạo và hiệu đính bản nháp SRS theo rubric M1–M9 |
+| 0.2 | 24⁠/⁠11⁠/⁠2026 | Nhóm thực hiện dự án | Đồng bộ UR 01–UR 05. Bổ sung cách chọn ngưỡng từ chối RAG. |
+| 0.3 | 05⁠/⁠12⁠/⁠2026 | Nhóm thực hiện dự án | Bổ sung kế hoạch kiểm thử hỏi đáp, cách chọn ngưỡng và phân biệt các danh mục dữ liệu của giai đoạn phát triển. |
+| 0.4 | 11/12/2026 | Nhóm thực hiện dự án | Đồng bộ tài khoản/mật khẩu, hồ sơ CV theo phiên bản, ba vai trò tài khoản, RAG đa nguồn, phân loại tin tiếng Việt, ngưỡng và phiên bản dữ liệu; tách tiêu chí nghiệm thu với bằng chứng hiện có; bỏ nhãn phân công cá nhân khỏi đặc tả sản phẩm. |
+
+### 12.4. Trạng thái thực hiện và giới hạn bằng chứng
+
+Ứng dụng. Đã có luồng tài khoản/mật khẩu, đổi mật khẩu, nhập và cập nhật CV, chỉnh thông tin trích xuất, quản lý tin theo phiên bản, nháp và gửi đơn có xác nhận, khảo sát, báo cáo, nhật ký và công cụ sao lưu/phục hồi. Các kiểm thử tự động là bằng chứng chức năng; không thay phép nghiệm thu chất lượng AI.
+
+Gợi ý. Baseline dùng ngưỡng cosine 0,65. Báo cáo dev gốc ghi 49/150 gợi ý phù hợp (32,67%), chưa đạt mục tiêu 105/150. Chỉ số 44/64 = 68,75% của một cấu hình thử nghiệm chỉ tính trên các cặp đã chấm, không phải kết quả nghiệm thu trên 150 vị trí. Các cặp mới hoặc đổi nội dung phải được đánh giá trước khi kết luận.
+
+Xếp hạng lại. Đã bổ sung khả năng nạp adapter LoRA có kiểm mã băm và mô hình nền cục bộ. Chưa kiểm chứng suy luận LoRA trên máy tích hợp vì chưa có đầy đủ mô hình nền và các thư viện tương ứng. Gói bàn giao không chứa mã tái hiện đầy đủ cấu hình Qwen strict; không công bố bản tích hợp là bản đã tái hiện cấu hình đó.
+
+Sàng lọc. Đã nối checkpoint tiếng Việt với schema tin của API và kiểm chứng nạp trọng số tại ngưỡng 0,302242. Báo cáo đánh giá chéo có điểm 0,334857 đạt 36/40 tin rủi ro và báo nhầm 14/280 tin hợp lệ; phép đo nested ghi 21/280 báo nhầm (7,50%). Các số này không chứng minh ngưỡng triển khai đã đạt trên tập nghiệm thu độc lập.
+
+Hỏi đáp. Đã nối truy xuất tối đa ba đoạn, trả lời đa nguồn, kiểm chứng lần hai và ánh xạ về trích dẫn nguyên văn. Bộ thử 35 câu có 23 câu trả lời được và 12 câu ngoài phạm vi; kết quả 35/35 đã được người kiểm thử xác nhận. Kho thử chỉ có hai đoạn JD nên Recall@3 = 100% trong lượt này không chứng minh chất lượng tìm kiếm trên kho lớn hoặc quy chế thực tập thực tế.
+
+Bàn giao. Mã nguồn được chuẩn bị hợp nhất vào main. CI, quyền duyệt và giới hạn thay đổi của kho vẫn là điều kiện trước khi hợp nhất; tài liệu không ghi đã merge hoặc đã phát hành chính thức khi thao tác đó chưa hoàn tất.

@@ -89,3 +89,13 @@ A và C đối chiếu hướng dẫn nộp chính thức, mã nhóm, thông tin
 - [x] **A (UR 04 & Phục hồi/Đóng gói):** API + UI khảo sát việc làm theo đợt (`app/surveys.py`, `tests/test_ur04_surveys.py`) và CLI sao lưu/phục hồi/đóng gói cục bộ (`scripts/backup_restore.py`, `scripts/build_release.py`, `tests/test_recovery_release.py`, `tests/test_cli_scripts.py`).
 - [ ] **A (Rà soát & vận hành thật):** hoàn tất rà soát độc lập trước khi hợp nhất nhánh chính hoặc chạy di trú tài khoản trên CSDL thật.
 - [ ] **B + C + D (Phép đo giữ riêng & quyết định mở):** hoàn tất tập giữ riêng M7 (`TC-26`), M9 (`TC-16`), UR 01/UR 05 (`TC-03`/`TC-24`), và ký chốt `OD-10`, `OD-11`, `OD-12` cùng ngưỡng gợi ý nghiệm thu cuối cùng.
+
+## Cập nhật tích hợp ngày 11/12/2026
+- [x] Hợp nhất mã nhánh web/API và nhánh Ollama trong bản tích hợp; giữ lịch sử nguồn.
+- [x] Nhập checkpoint phân loại tin và adapter/tokenizer LoRA có mã băm.
+- [x] Nối bộ lọc tiếng Việt với khai báo phí/phụ cấp của API; giữ model_id và dấu hiệu để kiểm duyệt.
+- [x] Nối hỏi đáp đa nguồn với kiểm chứng lần hai và kiểm tra trích dẫn gốc.
+- [x] Đồng bộ URD/SRS v0.4, bản Word và Markdown; bỏ phân công cá nhân khỏi đặc tả sản phẩm.
+- [ ] Kiểm chứng suy luận LoRA thật khi đủ mô hình nền và môi trường; nhận mã tái hiện Qwen strict nếu cần dùng cấu hình đó.
+- [ ] Hoàn tất nhãn mới/đổi nội dung và nghiệm thu độc lập theo SRS.
+- [ ] Hợp nhất vào main khi đủ CI và phê duyệt; chưa xóa các nhánh chưa được đưa vào main.

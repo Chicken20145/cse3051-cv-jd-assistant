@@ -1,0 +1,19 @@
+{
+  "source": "CK08_Vai_B_Final_Clean_2026-12-10",
+  "recommendation_threshold": 0.65,
+  "rag_threshold": 0.5,
+  "m9": {
+    "file": "m9_vi_v2_remake.joblib",
+    "sha256": "285253b8710a7859cc44a124decf8f593707da67e3f162515442cd6d4a88b3c6",
+    "threshold": 0.302242
+  },
+  "lora": {
+    "base_model": "BAAI/bge-reranker-v2-m3",
+    "files": {
+      "adapter_config.json": "7b4d25e7b6d5544c01f5ff66f3c7cceabfdda49b03eff3b11c6e5ae1bda6c12f",
+      "adapter_model.safetensors": "60d4a76e4b7225fcd6094bb8ae45029d6ed1dc42b1128495e3cb63076e49069a",
+      "tokenizer_config.json": "9dc74fea52f2666f23d5f5d52d9e2983adc82c00c9a35dadc39346ecbc9aa53a",
+      "tokenizer.json": "45885ab5cd9f8d0becc7075cecb177574d1cf4d086a891cac2b745f681d2b3c3"
+    }
+  }
+}

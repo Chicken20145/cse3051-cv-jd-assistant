@@ -1,7 +1,6 @@
 """Start the local portal cleanly, or opt into synthetic demo seeding with --demo."""
 import argparse
-import importlib.util
-import sys
+from functools import partial
 from pathlib import Path
 
 from app.db import initialize
@@ -9,21 +8,11 @@ from app.seed import seed_demo
 
 
 def _load_m9(model_path: str):
-    path = Path(model_path)
-    if not path.is_file():
-        return None
-    for candidate in (path.parents[2] / "ck08" / "m9.py", Path(r"D:\Zalo\Train AI\ck08\m9.py")):
-        if candidate.is_file():
-            venv_site = path.parent / ".venv" / "Lib" / "site-packages"
-            if venv_site.is_dir() and str(venv_site) not in sys.path:
-                sys.path.append(str(venv_site))
-            spec = importlib.util.spec_from_file_location("ck08_external_m9", candidate)
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["ck08_external_m9"] = mod
-            spec.loader.exec_module(mod)
-            pilot = mod.load_m9_pilot(path)
-            return pilot if pilot._score is not None else None
-    return None
+    from ck08.m9 import load_m9_vi
+    screener = load_m9_vi(Path(model_path))
+    if screener._score is None:
+        raise RuntimeError("M9 screening model unavailable: verify SHA-256 and scikit-learn==1.9.1")
+    return screener
 
 
 def main():
@@ -31,13 +20,19 @@ def main():
     parser.add_argument("--database", default="var/portal.sqlite3")
     parser.add_argument("--credentials", default="var/demo-credentials.json")
     parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--threshold", type=float, default=0.70, help="Cosine similarity threshold for recommendations")
+    parser.add_argument("--threshold", type=float, default=0.65, help="Cosine similarity threshold for recommendations")
     parser.add_argument("--explain-model", default=None, help="Optional local Ollama model for explanations")
     parser.add_argument("--local-ai", action="store_true", help="Enable local Ollama AI for Q&A and evaluations")
     parser.add_argument("--m9-model", default=None, help="Optional path to trained M9 model.joblib for job screening")
+    parser.add_argument("--lora-adapter", help="Verified local B adapter directory (requires --reranker-base)")
+    parser.add_argument("--reranker-base", help="Local BAAI/bge-reranker-v2-m3 weights; no automatic download")
     parser.add_argument("--demo", action="store_true", help="Seed synthetic demo accounts, documents, and jobs")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
+    if not -1 <= args.threshold <= 1:
+        parser.error("--threshold must be between -1 and 1")
+    if bool(args.lora_adapter) != bool(args.reranker_base):
+        parser.error("--lora-adapter and --reranker-base must be supplied together")
     if args.demo:
         seed_demo(args.database, args.credentials)
         print("Demo prepared. Credentials file: " + args.credentials)
@@ -53,21 +48,25 @@ def main():
         ai = None
         if args.local_ai:
             from app.local_ai import LocalOllamaAI
-            ai = LocalOllamaAI(chat_model=args.explain_model or "qwen2.5:3b")
+            ai = LocalOllamaAI(chat_model=args.explain_model or "qwen3.5:9b", rag_version="v2")
         screening, screening_threshold = None, None
         if args.m9_model:
-            try:
-                pilot = _load_m9(args.m9_model)
-                if pilot is not None:
-                    screening, screening_threshold = pilot.screen, pilot.threshold
-                    print(f"M9 screening enabled (threshold={screening_threshold:.6f})")
-            except Exception as exc:
-                print(f"M9 screening unavailable ({exc}); continuing without screener")
+            pilot = _load_m9(args.m9_model)
+            screening, screening_threshold = pilot.screen, pilot.threshold
+            print(f"M9 screening enabled (threshold={screening_threshold:.6f})")
+        from ck08.recommend import recommend
+        recommender = recommend
+        if args.lora_adapter:
+            from ck08.rerank import load_lora_scorer, rerank_recommendations
+            scorer = load_lora_scorer(args.lora_adapter, args.reranker_base)
+            recommender = partial(rerank_recommendations, score_pairs=scorer)
         from app.main import create_app
         uvicorn.run(
             create_app(
                 args.database,
                 ai=ai,
+                recommender=recommender,
+                recommendation_reranked=bool(args.lora_adapter),
                 recommendation_threshold=args.threshold,
                 screening=screening,
                 screening_threshold=screening_threshold,

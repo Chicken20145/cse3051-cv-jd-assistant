@@ -277,13 +277,27 @@
       if (signals.length) {
         const sigBlock = bridge.el("div", null, "job-detail-block");
         sigBlock.append(
-          bridge.el("div", "Tín hiệu sàng lọc M9", "job-detail-label"),
+          bridge.el("div", "Dấu hiệu cần xem lại", "job-detail-label"),
           bridge.el("p", signals.map(([k, v]) => `${k}: +${v}`).join(" · "))
         );
         body.append(sigBlock);
       }
     }
 
+    if (Array.isArray(j.screening?.review_flags) && j.screening.review_flags.length) {
+      const labels = {
+        positive_candidate_fee: "Có yêu cầu đóng phí", declared_candidate_fee: "Tin có khai báo thu phí",
+        wide_salary_interval: "Khoảng lương cần kiểm tra", informal_contact_channel: "Kênh liên hệ cần xác minh",
+        salary_unpaid_or_wide_mismatch: "Thông tin thu nhập chưa nhất quán",
+        schedule_or_role_mismatch: "Công việc hoặc lịch làm cần kiểm tra"
+      };
+      const details = j.screening.review_flags.map(f => labels[f.code]).filter(Boolean);
+      if (details.length) {
+        const note = bridge.el("div", null, "job-detail-block");
+        note.append(bridge.el("div", "Dấu hiệu cần xem lại", "job-detail-label"), bridge.el("p", details.join(". ")));
+        body.append(note);
+      }
+    }
     det.append(body);
     card.append(det);
 

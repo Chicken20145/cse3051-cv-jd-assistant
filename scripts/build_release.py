@@ -13,9 +13,9 @@ if _REPO_ROOT not in sys.path:
 
 ALLOWED_ROOT_FILES = {
     "README.md", "spec.md", "PRODUCT.md", "DESIGN.md", "AGENTS.md",
-    "pytest.ini", "requirements.lock", ".gitignore", ".gitattributes", "CONSTRAINTS.md",
+    "pytest.ini", "requirements.lock", "requirements-ai.lock", ".gitignore", ".gitattributes", "CONSTRAINTS.md",
 }
-ALLOWED_DIRS = ("app", "ck08", "scripts", "docs", "tests", ".github")
+ALLOWED_DIRS = ("app", "ck08", "models", "scripts", "docs", "tests", ".github")
 EXCLUDED_PARTS = {"var", ".venv", ".git", ".agent-handoff", "__pycache__", ".pytest_cache", "node_modules"}
 EXCLUDED_EXTS = {".sqlite3", ".sqlite", ".db", ".pyc", ".pyo", ".env", ".log"}
 
