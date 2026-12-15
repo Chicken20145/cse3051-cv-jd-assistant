@@ -52,7 +52,8 @@
   function stateBadgeClass(state) {
     if (state === "approved") return "badge ok";
     if (state === "rejected") return "badge danger";
-    if (state === "held_for_review") return "badge warn";
+    if (state === "held_for_review" || state === "needs_info") return "badge warn";
+    if (state === "pending_approval" || state === "pending_screening") return "badge info";
     return "badge";
   }
 
@@ -431,6 +432,12 @@
       fee, salary, allowance, experience,
     };
     if (!JOB_ID_RE.test(jobId)) throw new Error("Mã tin chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới (tối đa 80 ký tự).");
+    if (sMin !== null && sMax !== null && sMin > sMax) {
+      throw new Error("Lương tối thiểu không được lớn hơn lương tối đa.");
+    }
+    if (feeStatus === "yes" && !feeNote) {
+      throw new Error("Vui lòng mô tả khoản phí khi chọn Có thu phí.");
+    }
     if (strict) {
       if (!title || !employer || (!location && !workMode) || !description || !requirements || !expiresAt) {
         throw new Error("Vui lòng điền đầy đủ tiêu đề, doanh nghiệp, địa điểm hoặc hình thức, hạn nộp, mô tả và yêu cầu.");
@@ -443,12 +450,6 @@
       }
       if (salStatus === "specified" && sMin === null && sMax === null) {
         throw new Error("Đã chọn mức lương cụ thể nhưng chưa nhập số tiền.");
-      }
-      if (sMin !== null && sMax !== null && sMin > sMax) {
-        throw new Error("Lương tối thiểu không được lớn hơn lương tối đa.");
-      }
-      if (feeStatus === "yes" && !feeNote) {
-        throw new Error("Vui lòng mô tả khoản phí khi chọn Có thu phí.");
       }
     }
     return { jobId, body };
@@ -644,7 +645,7 @@
         bridge.withBusy(ev.currentTarget, async (sGen) => {
           const res = await bridge.postJson("/job-drafts", { job_id: built.jobId, payload: built.body }, undefined, sGen);
           if (isStale(sGen)) return;
-          setFormBanner(`Đã lưu bản nháp ${res.job_id} lúc ${res.saved_at_utc} (chưa nộp lên hàng duyệt).`);
+          setFormBanner(`Đã lưu bản nháp ${res.job_id} lúc ${formatDate(res.updated_at || res.saved_at_utc)} (chưa nộp lên hàng duyệt).`);
           await loadJobDrafts(sGen);
         });
       };

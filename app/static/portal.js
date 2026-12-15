@@ -60,9 +60,13 @@ function staleErr() { const e = new Error("stale"); e.stale = true; return e; }
 function setStatus(msg) {
   $("status").textContent = msg || "";
   if (statusTimer) clearTimeout(statusTimer);
-  if (msg) statusTimer = setTimeout(() => { if ($("status").textContent === msg) $("status").textContent = ""; }, 3000);
+  if (msg) statusTimer = setTimeout(() => { if ($("status").textContent === msg) $("status").textContent = ""; }, 5000);
 }
 function setAuthError(msg, elErr = $("auth-error")) { if (!elErr) return; elErr.textContent = msg || ""; elErr.hidden = !msg; }
+const JOB_TYPE_LABELS = { internship: "Thực tập", fulltime: "Toàn thời gian", parttime: "Bán thời gian" };
+const WORK_MODE_LABELS = { onsite: "Tại văn phòng", hybrid: "Hybrid", remote: "Từ xa" };
+function formatJobType(v) { return JOB_TYPE_LABELS[v] || v || "Thực tập"; }
+function formatWorkMode(v) { return WORK_MODE_LABELS[v] || v || ""; }
 function syncAuthBoxes() {
   const authed = isAuthed();
   const isStudent = Boolean(authed && user.role === "student");
@@ -80,6 +84,7 @@ function syncRoleVisibility() {
   if ($("reviewer-panel")) $("reviewer-panel").hidden = role !== "reviewer";
   if ($("reviewer-source-box")) $("reviewer-source-box").hidden = Boolean(role === "reviewer" && user?.trusted_curator === false);
   if ($("admin-panel")) $("admin-panel").hidden = role !== "admin";
+  if ($("apps-grid")) $("apps-grid").hidden = role === "admin" || role === "reviewer";
   const navHoSo = document.querySelector('.main-nav a[data-view="ho-so"]');
   if (navHoSo) {
     navHoSo.hidden = role === "admin";
@@ -162,7 +167,7 @@ function extractExpTitles(cvText) {
 
 function splitMajorAndDegree(rawMajor) {
   const cv = currentCv();
-  const certRe = /\b(?:IELTS|TOEIC|TOEFL|AWS|Azure|GCP|CCNA|Cisco|JLPT|HSK|TOPIK|PMP|CompTIA|MOS|IC3|Certificate|Certification|Chứng chỉ|Bằng)\b/i;
+  const certRe = /\b(?:IELTS|TOEIC|TOEFL|AWS|Azure|GCP|CCNA|Cisco|JLPT|HSK|TOPIK|PMP|CompTIA|MOS|IC3|Certificate|Certification|Chứng chỉ|Bằng\s+(?:cấp|tốt\s+nghiệp|cử\s+nhân|kỹ\s+sư|thạc\s+sĩ|đại\s+học|cao\s+đẳng|tiếng))\b/i;
   const certLines = cv && cv.text
     ? cv.text.split("\n").map((l) => l.replace(/^[-*•]\s*/, "").trim())
         .filter((l) => l && l.length <= 120 && certRe.test(l) && !/^(?:education|certifications?|chứng chỉ|học vấn)/i.test(l))
@@ -314,7 +319,7 @@ function formatPay(pay) {
   if (!pay || pay.status === "not_stated") return "Chưa nêu mức lương";
   if (pay.status === "negotiable") return "Thỏa thuận";
   const fmt = (n) => (pay.currency === "VND" ? VND.format(n) + " đ" : String(n));
-  const unit = pay.period === "month" ? "/tháng" : "";
+  const unit = pay.period === "month" ? "/tháng" : (pay.period === "hour" ? "/giờ" : "");
   if (pay.min_amount != null && pay.max_amount != null) return `${fmt(pay.min_amount)} – ${fmt(pay.max_amount)}${unit}`;
   if (pay.min_amount != null) return `Từ ${fmt(pay.min_amount)}${unit}`;
   if (pay.max_amount != null) return `Đến ${fmt(pay.max_amount)}${unit}`;
@@ -428,7 +433,7 @@ function appendJobDetails(box, job, includeMeta = false) {
   if (includeMeta) {
     const meta = el("div", null, "job-meta");
     meta.append(el("span", job.location || "Chưa nêu địa điểm"),
-      el("span", job.job_type === "internship" ? "Thực tập" : job.job_type, "badge"), el("span", formatPay(job.salary)));
+      el("span", formatJobType(job.job_type), "badge"), el("span", formatPay(job.salary)));
     body.append(meta);
   }
   if (job.description) {
@@ -502,11 +507,13 @@ function openJobModal(job) {
     grid.append(box);
   };
   addMeta("Địa điểm", job.location || "Chưa nêu");
-  addMeta("Hình thức", `${job.job_type === "internship" ? "Thực tập" : job.job_type}${job.work_mode ? " · " + job.work_mode : ""}`);
+  const modeLabel = formatWorkMode(job.work_mode);
+  addMeta("Hình thức", `${formatJobType(job.job_type)}${modeLabel ? " · " + modeLabel : ""}`);
   addMeta("Mức lương", formatPay(job.salary));
   addMeta("Hạn nộp", job.expires_at ? DATE_FMT.format(new Date(job.expires_at)) : "Chưa nêu");
   if (job.allowance && job.allowance.status !== "not_stated") addMeta("Phụ cấp", formatPay(job.allowance));
   if (job.fee) addMeta("Phí ứng tuyển", job.fee.status === "no" ? "Không thu phí" : (job.fee.note || "Cần xác minh"));
+  if (!job.allowance || job.allowance.status === "not_stated") addMeta("Kênh nhận hồ sơ", job.apply_channel === "internal" ? "Qua cổng trực tuyến" : (job.apply_channel || "Nội bộ"));
   body.append(grid);
   if (job.description) {
     const b = el("div", null, "job-detail-block");
@@ -742,13 +749,13 @@ function renderCatalog() {
   const end = jobsState.offset + items.length;
   $("catalog-count").textContent = jobsState.total
     ? `Hiển thị ${start}–${end} / ${jobsState.total} tin đang mở.`
-    : "Không có tin tuyển dụng phù hợp bộ lọc hiện tại.";
+    : "0 tin phù hợp bộ lọc hiện tại.";
   $("jobs-prev").disabled = jobsState.offset <= 0;
   $("jobs-next").disabled = jobsState.offset + jobsState.limit >= jobsState.total;
   $("jobs-page-info").textContent = jobsState.total ? `Trang ${Math.floor(jobsState.offset / jobsState.limit) + 1}` : "";
   const list = $("catalog-list");
   list.replaceChildren();
-  if (!items.length) { list.append(el("p", "Không có tin tuyển dụng phù hợp bộ lọc hiện tại.", "muted")); return; }
+  if (!items.length) { list.append(el("p", "Không có tin tuyển dụng phù hợp bộ lọc hiện tại.", "empty-state muted")); return; }
   for (const job of items) {
     const card = el("article", null, "job-card");
     const head = el("div", null, "job-card-head");
@@ -763,7 +770,7 @@ function renderCatalog() {
     card.append(head);
     const meta = el("div", null, "job-meta");
     meta.append(el("span", job.employer), el("span", job.location || "Chưa nêu địa điểm"),
-      el("span", job.job_type === "internship" ? "Thực tập" : job.job_type, "badge"), el("span", formatPay(job.salary)));
+      el("span", formatJobType(job.job_type), "badge"), el("span", formatPay(job.salary)));
     card.append(meta);
     const det = el("details");
     det.append(el("summary", "Xem yêu cầu"));
@@ -1096,6 +1103,7 @@ $("logout").onclick = async () => {
     try { await postJson("/auth/logout", {}); } catch { /* ignore */ }
   }
   resetAllSession();
+  navigateTo("viec-lam");
   loadJobs(0, sessionGen);
   setStatus("Đã đăng xuất.");
 };
@@ -1365,12 +1373,34 @@ $("document-form").addEventListener("submit", (e) => {
 
 $("question-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  const box = $("qa-result");
+  box.replaceChildren(el("p", "Đang tra cứu tài liệu và kiểm chứng câu trả lời…", "muted"));
   withBusy(e.submitter, async (sGen) => {
-    const data = await postJson("/answers", { question: $("question").value }, reqCtrl?.signal, sGen);
-    if (sGen !== sessionGen) return;
-    const box = $("qa-result");
-    box.replaceChildren(el("p", data.answer));
-    for (const c of data.citations || []) box.append(el("blockquote", `${docTitle(c.document_id)}: “${c.quote}”`));
+    try {
+      const data = await postJson("/answers", { question: $("question").value }, reqCtrl?.signal, sGen);
+      if (sGen !== sessionGen) return;
+      box.replaceChildren();
+      const head = el("div", null, "job-meta");
+      head.append(data.abstained
+        ? el("span", "Ngoài phạm vi / Chưa đủ căn cứ", "badge warn")
+        : el("span", "Có căn cứ trích dẫn", "badge ok"));
+      if (data.token_usage && typeof data.token_usage.total_tokens === "number") {
+        const u = data.token_usage;
+        head.append(el("span", `Token: ${u.total_tokens} (${u.prompt_tokens} vào · ${u.completion_tokens} ra)`, "muted"));
+      }
+      box.append(head);
+      if (data.abstained) {
+        box.append(el("div", data.answer, "alert-box"));
+      } else {
+        box.append(el("p", data.answer));
+      }
+      for (const c of data.citations || []) box.append(el("blockquote", `${docTitle(c.document_id)}: “${c.quote}”`));
+    } catch (err) {
+      if (!err.stale && err.name !== "AbortError" && sGen === sessionGen) {
+        box.replaceChildren(el("div", err.message || "Không thể gửi câu hỏi lúc này.", "alert-box"));
+      }
+      throw err;
+    }
   });
 });
 
@@ -1420,8 +1450,7 @@ $("job-confirm-send").onclick = (e) => withBusy(e.currentTarget, async (sGen) =>
     pendingCatalogConfirm = null;
     $("job-modal-confirm").hidden = true;
     appliedJobs.add(jobKey(saved.job_id, saved.job_version));
-    $("job-apply-trigger").disabled = true;
-    $("job-apply-trigger").textContent = "Đã ứng tuyển ✓";
+    syncJobModalApplyBtn();
     $("job-modal-feedback").textContent = `Đã gửi CV "${saved.cv_title}" (v${saved.cv_version}) tới ${saved.employer}.`;
     renderCatalog();
     loadStudentDrafts(sGen);
@@ -1466,7 +1495,8 @@ async function loadApplications(sGen = sessionGen) {
       const titleBox = el("div");
       titleBox.append(el("h3", `${a.job_title} · ${a.employer}`),
         el("p", `CV: ${a.cv_title} (v${a.cv_version}) · ${DATE_FMT.format(new Date(a.created_at * 1000))}`, "muted"));
-      const badge = el("span", APP_STATUS[a.status] || a.status, a.status === "rejected" ? "badge warn" : "badge");
+      const badgeCls = a.status === "shortlisted" ? "badge ok" : (a.status === "rejected" ? "badge danger" : (a.status === "reviewing" ? "badge warn" : "badge info"));
+      const badge = el("span", APP_STATUS[a.status] || a.status, badgeCls);
       head.append(titleBox, badge);
       card.append(head);
       if (user && (user.role === "reviewer" || user.role === "admin")) {
@@ -1493,7 +1523,7 @@ async function loadApplications(sGen = sessionGen) {
           }, undefined, sg);
           if (sg !== sessionGen) return;
           badge.textContent = APP_STATUS[upd.status] || upd.status;
-          badge.className = upd.status === "rejected" ? "badge warn" : "badge";
+          badge.className = upd.status === "shortlisted" ? "badge ok" : (upd.status === "rejected" ? "badge danger" : (upd.status === "reviewing" ? "badge warn" : "badge info"));
           setStatus("Đã cập nhật trạng thái đơn ứng tuyển.");
         });
         row.append(sel, saveBtn);

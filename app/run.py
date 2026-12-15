@@ -1,29 +1,25 @@
 """Start the local portal cleanly, or opt into synthetic demo seeding with --demo."""
+import hashlib
 import argparse
-import importlib.util
-import sys
 from pathlib import Path
 
+from ck08 import m9 as m9_mod
 from app.db import initialize
 from app.seed import seed_demo
 
 
-def _load_m9(model_path: str):
+def _load_m9(model_path: str, threshold: float | None = None):
     path = Path(model_path)
     if not path.is_file():
         return None
-    for candidate in (path.parents[2] / "ck08" / "m9.py", Path(r"D:\Zalo\Train AI\ck08\m9.py")):
-        if candidate.is_file():
-            venv_site = path.parent / ".venv" / "Lib" / "site-packages"
-            if venv_site.is_dir() and str(venv_site) not in sys.path:
-                sys.path.append(str(venv_site))
-            spec = importlib.util.spec_from_file_location("ck08_external_m9", candidate)
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["ck08_external_m9"] = mod
-            spec.loader.exec_module(mod)
-            pilot = mod.load_m9_pilot(path)
-            return pilot if pilot._score is not None else None
-    return None
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest == m9_mod.VI_MODEL_SHA256:
+        screener = m9_mod.load_m9_vi(path, threshold=threshold)
+    elif digest == m9_mod.MODEL_SHA256:
+        screener = m9_mod.load_m9_pilot(path, threshold=threshold)
+    else:
+        return None
+    return screener if screener._score is not None else None
 
 
 def main():
@@ -35,6 +31,7 @@ def main():
     parser.add_argument("--explain-model", default=None, help="Optional local Ollama model for explanations")
     parser.add_argument("--local-ai", action="store_true", help="Enable local Ollama AI for Q&A and evaluations")
     parser.add_argument("--m9-model", default=None, help="Optional path to trained M9 model.joblib for job screening")
+    parser.add_argument("--m9-threshold", type=float, default=None, help="Optional override threshold for M9 screener")
     parser.add_argument("--demo", action="store_true", help="Seed synthetic demo accounts, documents, and jobs")
     parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
@@ -47,17 +44,18 @@ def main():
     if not args.prepare_only:
         import uvicorn
         if args.explain_model:
+            import ck08.rag as rag_mod
             import ck08.recommend as rec_mod
             import ck08.scoring as score_mod
-            score_mod.MODEL = rec_mod.MODEL = args.explain_model
+            rag_mod.MODEL = score_mod.MODEL = rec_mod.MODEL = args.explain_model
         ai = None
         if args.local_ai:
             from app.local_ai import LocalOllamaAI
-            ai = LocalOllamaAI(chat_model=args.explain_model or "qwen2.5:3b")
+            ai = LocalOllamaAI(chat_model=args.explain_model or "qwen3.5:9b", rag_threshold=0.50)
         screening, screening_threshold = None, None
         if args.m9_model:
             try:
-                pilot = _load_m9(args.m9_model)
+                pilot = _load_m9(args.m9_model, threshold=args.m9_threshold)
                 if pilot is not None:
                     screening, screening_threshold = pilot.screen, pilot.threshold
                     print(f"M9 screening enabled (threshold={screening_threshold:.6f})")
