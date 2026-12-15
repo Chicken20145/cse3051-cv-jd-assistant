@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from time import perf_counter
 
+from .guard import guard_question
 from .prompt_loader import load_prompt
 from .recommend import EMBED_MODEL, embedding_vectors
 from .scoring import MODEL, call_ollama
@@ -68,6 +69,8 @@ def evidence_spans(chunks):
 
 
 def answer_from_sources(question, top_chunks, result):
+    if guard_question(question)["blocked"]:
+        return {**result, "status": "insufficient_evidence", "reason": "unsafe_prompt"}
     spans = evidence_spans(top_chunks)
     if not spans:
         return {**result, "status": "insufficient_evidence", "reason": "insufficient_source"}

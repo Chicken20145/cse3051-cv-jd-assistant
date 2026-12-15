@@ -7,6 +7,7 @@ from app.cv_portal import valid_excerpt
 from ck08.recommend import embedding_vectors
 from ck08.scoring import call_ollama
 from ck08 import rag
+from ck08.guard import SAFE_REFUSAL_MESSAGE, guard_question, is_safe_output
 from ck08.prompt_loader import load_prompt
 
 RAG_PROMPT = load_prompt("rag_v1_select")
@@ -70,6 +71,14 @@ class LocalOllamaAI:
         }
 
     def answer(self, question, sources):
+        if isinstance(question, str) and guard_question(question)["blocked"]:
+            return self._abstain(SAFE_REFUSAL_MESSAGE)
+        out = self._answer_core(question, sources)
+        if not out.get("abstained") and not is_safe_output(out.get("answer")):
+            return self._abstain()
+        return out
+
+    def _answer_core(self, question, sources):
         if self.rag_version == "v2":
             return self._answer_v2(question, sources)
         if not sources:
