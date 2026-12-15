@@ -18,7 +18,7 @@ Khi cần chạy với AI/M9 cục bộ, truyền thêm các cờ tùy chọn c�
 .\.venv\Scripts\python.exe -m app.run --database var/portal.sqlite3 --port 8000 --local-ai --explain-model qwen2.5:3b --threshold 0.53 --m9-model <duong-dan-model.joblib>
 ```
 
-> Lưu ý: ngưỡng mặc định trong mã nguồn là `0.70`; cờ `--threshold 0.53` chỉ là tham số minh họa demo cục bộ với `bge-m3:latest`/`qwen2.5:3b`, **không** phải ngưỡng nghiệm thu đã khóa của B+C.
+> Lưu ý: ngưỡng mặc định trong mã nguồn là `0.65`; cờ `--threshold 0.53` chỉ là tham số minh họa demo cục bộ với `bge-m3:latest`/`qwen2.5:3b`, **không** phải ngưỡng nghiệm thu đã khóa của B+C.
 
 Khi cần khởi tạo môi trường demo dữ liệu tổng hợp (tạo 2 CV, 2 JD, 2 tin đã duyệt và tệp khóa `var/demo-credentials.json` có hạn 7 ngày, POSIX quyền `0600`), thêm cờ `--demo`:
 

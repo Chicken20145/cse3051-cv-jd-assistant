@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .prompt_loader import load_prompt
+from .tokens import record_ollama_call
 
 MODEL = "qwen3.5:9b"
 CHAT_URL = "http://127.0.0.1:11434/api/chat"
@@ -20,7 +21,13 @@ def call_ollama(payload, url=CHAT_URL):
         headers={"Content-Type": "application/json"},
     )
     with build_opener(ProxyHandler({})).open(request, timeout=120) as response:
-        return json.load(response)
+        result = json.load(response)
+    record_ollama_call(payload, result)
+    return result
+
+
+class PairTooLarge(ValueError):
+    """The CV and JD exceed the local model's bounded input."""
 
 
 def validate_input(cv_text, jd_text, criteria):
@@ -85,7 +92,7 @@ def score_pair(cv_text, jd_text, criteria):
     ids = validate_input(cv_text, jd_text, criteria)
     pair = json.dumps({"criteria": criteria, "cv_text": cv_text, "jd_text": jd_text}, ensure_ascii=False)
     if len(pair.encode("utf-8")) > 4000:
-        raise ValueError("Input exceeds the 4000-byte prototype limit")
+        raise PairTooLarge("Input exceeds the 4000-byte prototype limit")
     payload = {
         "model": MODEL, "stream": False, "think": False, "keep_alive": "2m",
         "options": {"num_ctx": 4096, "num_predict": 256, "temperature": 0, "seed": 42},

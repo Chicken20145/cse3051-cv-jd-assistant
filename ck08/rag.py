@@ -122,10 +122,10 @@ def filter_authorized_chunks(chunks):
     ]
 
 
-def verify_grounded_answer(question, cited_sources, answer):
+def verify_grounded_answer(question, cited_sources, answer, *, model=MODEL):
     """Run an independent second-pass verifier against cited chunk texts."""
     response = call_ollama({
-        "model": MODEL, "stream": False, "think": False, "keep_alive": "2m",
+        "model": model, "stream": False, "think": False, "keep_alive": "2m",
         "options": {"num_ctx": 4096, "num_predict": 48, "temperature": 0, "seed": 42},
         "format": {
             "type": "object",
@@ -161,7 +161,7 @@ def answer_multi_source(question, top_chunks, result):
     ]
     try:
         response = call_ollama({
-            "model": MODEL, "stream": False, "think": False, "keep_alive": "2m",
+            "model": result["answer_model"], "stream": False, "think": False, "keep_alive": "2m",
             "options": {"num_ctx": 4096, "num_predict": 256, "temperature": 0, "seed": 42},
             "format": {
                 "type": "object",
@@ -204,7 +204,7 @@ def answer_multi_source(question, top_chunks, result):
         citations.append({**{k: v for k, v in chunk.items() if k != "text"}, "excerpt": chunk["text"]})
 
     try:
-        verified = verify_grounded_answer(question, cited_for_verify, answer)
+        verified = verify_grounded_answer(question, cited_for_verify, answer, model=result["answer_model"])
     except (OSError, KeyError, TypeError, ValueError):
         return {**result, "status": "degraded", "reason": "verification_unavailable"}
     if not verified:
@@ -212,7 +212,7 @@ def answer_multi_source(question, top_chunks, result):
     return {**result, "status": "answered", "reason": "grounded", "answer": answer, "citations": citations}
 
 
-def _run_rag_batch(questions, chunks, threshold, answer_fn):
+def _run_rag_batch(questions, chunks, threshold, answer_fn, *, model=MODEL):
     questions = list(questions)
     if any(not isinstance(q, str) or not q.strip() or len(q.encode("utf-8")) > 1000 for q in questions):
         raise ValueError("Provide a question of at most 1000 UTF-8 bytes")
@@ -226,7 +226,7 @@ def _run_rag_batch(questions, chunks, threshold, answer_fn):
     def empty_result():
         return {
             "threshold": threshold, "score": None, "answer": None, "citations": [],
-            "retrieved": [], "embedding_model": EMBED_MODEL, "answer_model": MODEL,
+            "retrieved": [], "embedding_model": EMBED_MODEL, "answer_model": model,
         }
 
     if not chunks:
@@ -263,14 +263,14 @@ def ask_many(questions, chunks, threshold):
     return _run_rag_batch(questions, chunks, threshold, answer_from_sources)
 
 
-def ask_many_v2(questions, chunks, threshold):
+def ask_many_v2(questions, chunks, threshold, *, model=MODEL):
     """Evaluate questions using multi-source chunk citations, strict verifier, and CV-exclusion guard."""
-    return _run_rag_batch(questions, filter_authorized_chunks(chunks), threshold, answer_multi_source)
+    return _run_rag_batch(questions, filter_authorized_chunks(chunks), threshold, answer_multi_source, model=model)
 
 
-def ask_v2(question, chunks, threshold):
+def ask_v2(question, chunks, threshold, *, model=MODEL):
     """Answer one question using the upgraded multi-source verified RAG pipeline."""
-    return ask_many_v2([question], chunks, threshold)[0]
+    return ask_many_v2([question], chunks, threshold, model=model)[0]
 
 
 def main():

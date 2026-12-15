@@ -10,3 +10,4 @@ Toàn bộ prompt và chỉ dẫn hệ thống được tách khỏi mã nguồn
 - `recommend_check.md` — Kiểm chứng cặp trích dẫn CV–JD (`ck08.recommend.EXPLANATION_CHECK_PROMPT`)
 - `scoring_rubric.md` — Chấm bằng chứng CV theo rubric (`ck08.scoring.SYSTEM`)
 - `eval_portal.md` — Đánh giá CV–JD trên cổng web (`app.local_ai.EVAL_PROMPT`)
+- `rag_v1_select.md` - Ch?n do?n tr�ch h?i d�p b?n v1 (`app.local_ai.RAG_PROMPT`)

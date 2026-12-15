@@ -68,3 +68,31 @@ class TokenAccumulator:
             "total_tokens": self.prompt_tokens + self.completion_tokens,
             "source": source,
         }
+
+
+import contextlib
+import contextvars
+
+_ACTIVE: contextvars.ContextVar["TokenAccumulator | None"] = contextvars.ContextVar("ck08_token_tracker", default=None)
+
+
+@contextlib.contextmanager
+def track_usage():
+    """Collect token usage of every call_ollama() made inside the with-block."""
+    acc = TokenAccumulator()
+    token = _ACTIVE.set(acc)
+    try:
+        yield acc
+    finally:
+        _ACTIVE.reset(token)
+
+
+def record_ollama_call(payload, response) -> None:
+    """Called by ck08.scoring.call_ollama; no-op outside track_usage()."""
+    acc = _ACTIVE.get()
+    if acc is None:
+        return
+    messages = payload.get("messages") or [] if isinstance(payload, dict) else []
+    prompt_text = "\n".join(str(m.get("content", "")) for m in messages if isinstance(m, dict))
+    completion = ((response or {}).get("message") or {}).get("content", "") if isinstance(response, dict) else ""
+    acc.record(response, prompt_text=prompt_text, completion_text=completion)

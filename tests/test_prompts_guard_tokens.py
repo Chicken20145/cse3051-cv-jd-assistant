@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from app.local_ai import EVAL_PROMPT, LocalOllamaAI
+from app.local_ai import EVAL_PROMPT, RAG_PROMPT as LOCAL_RAG_PROMPT, LocalOllamaAI
 from app.models import AnswerOut
 from ck08.guard import guard_question, is_safe_output
 from ck08.prompt_loader import list_prompts, load_prompt
@@ -17,6 +17,7 @@ def test_all_prompts_extracted_to_markdown():
     prompts = list_prompts()
     expected = {
         "rag_select",
+        "rag_v1_select",
         "rag_v2_generate",
         "rag_v2_verify",
         "recommend_explain",
@@ -26,6 +27,7 @@ def test_all_prompts_extracted_to_markdown():
     }
     assert expected.issubset(prompts.keys())
     assert RAG_PROMPT == load_prompt("rag_select")
+    assert LOCAL_RAG_PROMPT == load_prompt("rag_v1_select")
     assert RAG_V2_GEN_PROMPT == load_prompt("rag_v2_generate")
     assert RAG_V2_VERIFY_PROMPT == load_prompt("rag_v2_verify")
     assert EXPLANATION_PROMPT == load_prompt("recommend_explain")
@@ -110,24 +112,33 @@ def test_token_counter_ollama_and_fallback():
     assert acc.summary() == {"prompt_tokens": 180, "completion_tokens": 30, "total_tokens": 210, "source": "ollama"}
 
 
-def test_local_ai_answer_sums_two_pass_tokens():
-    ai = LocalOllamaAI()
+def test_local_ai_answer_counts_tokens_through_call_ollama():
+    ai = LocalOllamaAI(rag_version="v1")
     sources = [{"id": 7, "version": 1, "kind": "source", "title": "Thông báo", "text": "§3. Thời gian thực tập tối thiểu 8 tuần."}]
-    gen_resp = {
+    fake = {
         "done_reason": "stop",
         "prompt_eval_count": 210,
         "eval_count": 25,
-        "message": {"content": json.dumps({"answerable": True, "evidence_ids": [1], "answer": "Tối thiểu 8 tuần."})},
+        "message": {"content": json.dumps({"evidence_id": 1})},
     }
-    ver_resp = {
-        "done_reason": "stop",
-        "prompt_eval_count": 140,
-        "eval_count": 12,
-        "message": {"content": json.dumps({"supported": True, "missing_info": False})},
-    }
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, *a):
+            return json.dumps(fake).encode("utf-8")
+
+    class FakeOpener:
+        def open(self, request, timeout=None):
+            return FakeResp()
+
     with patch("app.local_ai.embedding_vectors", return_value=([[1.0, 0.0], [0.9, 0.1]], None)), \
-         patch("app.local_ai.call_ollama", side_effect=[gen_resp, ver_resp]):
+         patch("ck08.scoring.build_opener", return_value=FakeOpener()):
         out = ai.answer("Thời gian thực tập tối thiểu là bao lâu?", sources)
     assert out["abstained"] is False
-    assert out["token_usage"] == {"prompt_tokens": 350, "completion_tokens": 37, "total_tokens": 387, "source": "ollama"}
+    assert out["token_usage"] == {"prompt_tokens": 210, "completion_tokens": 25, "total_tokens": 235, "source": "ollama"}
     AnswerOut.model_validate(out)

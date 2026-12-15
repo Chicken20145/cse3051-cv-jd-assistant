@@ -17,7 +17,7 @@ MODEL_SKLEARN_VERSION = "1.9.1"
 TEXT_FIELDS = ("title", "description", "requirements")
 EMSCAD_STRUCTURED_FIELDS = ("telecommuting", "employment_type", "required_experience", "required_education", "function")
 
-DEFAULT_VI_MODEL = Path(__file__).resolve().parents[1] / "evidence/local/m9-opt-20261210/m9_vi_v2_remake.joblib"
+DEFAULT_VI_MODEL = Path(__file__).resolve().parents[1] / "models/ck08-20261210/m9_vi_v2_remake.joblib"
 VI_MODEL_SHA256 = "285253b8710a7859cc44a124decf8f593707da67e3f162515442cd6d4a88b3c6"
 VI_DEFAULT_THRESHOLD = 0.302242
 VI_UR02_OOF_THRESHOLD = 0.334857
@@ -80,7 +80,7 @@ SIGNAL_POINT_WEIGHTS = {
 
 
 def _signal_points_from_flags(flags: list[dict]) -> dict[str, int]:
-    """Map explainable M9 review flags to bounded integer signal points for portal screening_json."""
+    """Map explainable review flags to bounded integer signal points for portal screening_json."""
     points = {}
     for flag in flags[:20]:
         code = str(flag.get("code") or "")[:100]
@@ -182,7 +182,9 @@ def _structured_text(job: dict, field: str) -> str:
     if field == "allowance":
         raw = job.get("allowance")
         if isinstance(raw, dict):
-            return _opt_str(raw.get("text") or raw.get("note"))
+            note = _opt_str(raw.get("text") or raw.get("note"))
+            amounts = " ".join(str(raw[k]) for k in ("min_amount", "max_amount", "currency", "period") if raw.get(k) is not None)
+            return " ".join(p for p in (note, amounts) if p)
         return _opt_str(raw)
     if field == "contact_channel":
         return _opt_str(job.get("contact_channel") or job.get("apply_channel"))
@@ -206,7 +208,7 @@ def extract_m9_vi_flags(job: dict) -> dict[str, str]:
     fee_obj = job.get("fee") if isinstance(job.get("fee"), dict) else None
     work_mode = _opt_str(job.get("work_mode")).strip().casefold()
 
-    fee_yes = fee_dec == "có" or (fee_obj is not None and (positive_amount(fee_obj.get("amount")) or fee_obj.get("status") in ("charged", "yes")))
+    fee_yes = fee_dec == "có" or (fee_obj is not None and (positive_amount(fee_obj.get("amount")) or fee_obj.get("status") in ("yes", "charged")))
     chan_inf = bool(INFORMAL_CHANNEL.search(chan))
 
     has_paid_sal = bool(SAL_PAID.search(sal_raw))
@@ -253,26 +255,6 @@ def vi_review_flags(job: dict) -> list[dict]:
     if vi_flags["flag_schedule_or_role_mismatch"] == "yes":
         flags.append({"code": "schedule_or_role_mismatch", "field": "title"})
     return flags
-
-
-SIGNAL_POINT_WEIGHTS = {
-    "positive_candidate_fee": 35,
-    "declared_candidate_fee": 35,
-    "informal_contact_channel": 30,
-    "wide_salary_interval": 20,
-    "salary_unpaid_or_wide_mismatch": 25,
-    "schedule_or_role_mismatch": 25,
-}
-
-
-def _signal_points_from_flags(flags: list[dict]) -> dict[str, int]:
-    """Map explainable M9 review flags to bounded integer signal points for portal screening_json."""
-    points = {}
-    for flag in flags[:20]:
-        code = str(flag.get("code") or "")[:100]
-        if code:
-            points[code] = int(SIGNAL_POINT_WEIGHTS.get(code, 20))
-    return points
 
 
 def _vi_field_text(job: dict, field: str) -> str:

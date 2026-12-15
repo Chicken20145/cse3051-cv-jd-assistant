@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -40,8 +40,8 @@ from ck08.recommend import recommend as recommend_local
 
 
 def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
-               recommender=recommend_local, recommendation_threshold=0.70,
-               screening=None, screening_threshold=None):
+               recommender=recommend_local, recommendation_threshold=0.65,
+               screening=None, screening_threshold=None, recommendation_reranked=False):
     initialize(database_path)
     api = FastAPI(title="CSE3051 — CV/JD API (phần A)", version="0.1.0",
                   description="Chỉ dữ liệu tổng hợp. Ghi ứng tuyển là mô phỏng và cần xác nhận.",
@@ -120,7 +120,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
         return {"id": user["id"], "role": user["role"], "username": user.get("username")}
 
     register_auth(api, database_path, User, clock)
-    register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold)
+    register_recommendations(api, database_path, User, clock, recommender, recommendation_threshold,
+                             reranked=recommendation_reranked)
     register_job_versions(api, database_path, User, clock, screening, screening_threshold)
     register_cv_portal(api, database_path, User, clock)
     register_surveys(api, database_path, User, clock)
@@ -223,6 +224,8 @@ def create_app(database_path="var/demo.sqlite3", *, clock=time.time, ai=None,
             fail(503, "AI_UNAVAILABLE", "B chưa tích hợp AI hoặc dịch vụ không sẵn sàng; không tạo kết quả giả.")
         try:
             return getattr(api.state.ai, operation)(*args)
+        except HTTPException:
+            raise
         except (TimeoutError, ConnectionError, OSError):
             fail(503, "AI_UNAVAILABLE", "Dịch vụ AI không sẵn sàng hoặc quá thời gian chờ.")
         except Exception:

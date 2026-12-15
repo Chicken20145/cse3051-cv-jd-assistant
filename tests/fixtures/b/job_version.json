@@ -1,0 +1,38 @@
+{
+  "job_id": "JD001",
+  "version": 1,
+  "title": "Thực tập lập trình backend",
+  "employer": "Doanh nghiệp mẫu A",
+  "job_type": "internship",
+  "description": "Hỗ trợ phát triển và kiểm thử API.",
+  "requirements": "Biết Python và SQL.",
+  "location": "Hà Nội",
+  "work_mode": "onsite",
+  "expires_at": "2026-12-14T00:00:00+07:00",
+  "apply_channel": "internal",
+  "fee": {
+    "status": "unknown",
+    "amount": null,
+    "note": null
+  },
+  "salary": {
+    "status": "specified",
+    "min_amount": null,
+    "max_amount": 8000000,
+    "currency": "VND",
+    "period": "month"
+  },
+  "allowance": {
+    "status": "not_stated",
+    "min_amount": null,
+    "max_amount": null,
+    "currency": null,
+    "period": null
+  },
+  "experience": {
+    "status": "preferred",
+    "min_months": 6
+  },
+  "approved": true,
+  "published": true
+}

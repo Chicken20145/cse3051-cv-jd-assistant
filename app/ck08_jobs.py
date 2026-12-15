@@ -168,11 +168,23 @@ def screen_version(path, job, screen, threshold):
             or not 0 <= value <= 100 for key, value in points.items()
         ):
             return "pending_screening"
+        flags = result.get("review_flags", [])
+        if not isinstance(flags, list) or len(flags) > 20:
+            return "pending_screening"
+        safe_flags = []
+        for flag in flags:
+            if not isinstance(flag, dict) or any(not isinstance(flag.get(k), str) or not 0 < len(flag[k]) <= 100 for k in ("code", "field")):
+                return "pending_screening"
+            safe_flags.append({k: flag[k] for k in ("code", "field")})
+        model_id = result.get("model_id")
+        if model_id is not None and (not isinstance(model_id, str) or not 0 < len(model_id) <= 200):
+            return "pending_screening"
     except (OSError, KeyError, TypeError, ValueError, RuntimeError, AttributeError):
         return "pending_screening"
 
     state = "held_for_review" if held else "pending_approval"
-    evidence = json.dumps({"risk_score": score, "threshold": threshold, "signal_points": points})
+    evidence = json.dumps({"risk_score": score, "threshold": threshold, "signal_points": points,
+                           "review_flags": safe_flags, "model_id": model_id})
     with connect(path) as db:
         changed = db.execute("""UPDATE job_versions SET state=?,screening_json=?
                                WHERE job_id=? AND version=? AND state='pending_screening'""",

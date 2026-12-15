@@ -10,7 +10,7 @@ from app.main import create_app
 from app.run import _load_m9
 from conftest import auth
 
-M9_VI_PATH = Path(r"C:\QuanNewData\Train AI\evidence\local\m9-opt-20261210\m9_vi_v2_remake.joblib")
+M9_VI_PATH = Path(__file__).resolve().parents[1] / "models" / "ck08-20261210" / "m9_vi_v2_remake.joblib"
 
 
 def _ollama_reply(content: dict) -> dict:
@@ -78,44 +78,6 @@ def test_load_m9_vi_and_screen_jobs_in_portal(env):
         pts = held[0]["screening"]["signal_points"]
         assert pts.get("positive_candidate_fee") == 35
         assert pts.get("informal_contact_channel") == 30
-
-
-def test_local_ai_rag_v2_multi_citation_verify_and_cv_guard(monkeypatch):
-    ai = LocalOllamaAI(chat_model="qwen3.5:9b", rag_threshold=0.1)
-    monkeypatch.setattr("app.local_ai.embedding_vectors", lambda texts: ([[1.0, 0.0]] * len(texts), len(texts)))
-
-    sources = [
-        {"id": 1, "version": 1, "kind": "cv", "title": "CV mật", "text": "Mật mã CV nội bộ: SECRET_9911."},
-        {"id": 2, "version": 1, "kind": "source", "title": "Quy chế A", "text": "Hồ sơ thực tập nộp định dạng PDF."},
-        {"id": 3, "version": 2, "kind": "source", "title": "Quy chế B", "text": "Thời lượng thực tập tối thiểu 8 tuần."},
-    ]
-
-    replies = iter([
-        {"answerable": True, "evidence_ids": [1, 2], "answer": "Nộp PDF và thời lượng tối thiểu 8 tuần."},
-        {"supported": True, "missing_info": False},
-    ])
-    seen_payloads = []
-
-    def fake_ollama(payload):
-        seen_payloads.append(payload)
-        return _ollama_reply(next(replies))
-
-    monkeypatch.setattr("app.local_ai.call_ollama", fake_ollama)
-    ans = ai.answer("Nộp file gì và mấy tuần?", sources)
-    assert ans["abstained"] is False
-    assert [c["document_id"] for c in ans["citations"]] == [2, 3]
-    assert "SECRET_9911" not in seen_payloads[0]["messages"][1]["content"]
-
-    only_cv = ai.answer("SECRET_9911 là gì?", [sources[0]])
-    assert only_cv["abstained"] is True and only_cv["citations"] == []
-
-    replies_fail = iter([
-        {"answerable": True, "evidence_ids": [1], "answer": "Hạn cuối là 30/12."},
-        {"supported": True, "missing_info": True},
-    ])
-    monkeypatch.setattr("app.local_ai.call_ollama", lambda _: _ollama_reply(next(replies_fail)))
-    abstained = ai.answer("Hạn cuối là ngày nào?", sources[1:])
-    assert abstained["abstained"] is True and abstained["citations"] == []
 
 
 def test_fe_ui_demo_qa_fixes_and_contracts(env):

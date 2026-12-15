@@ -1,6 +1,6 @@
 # Tổng hợp cập nhật CK08: Core AI mới + Core Web tích hợp (2026-12-15)
 
-Nhánh: `feat/ck08-a-integration-20261210` · Kiểm thử: `162/162 pytest` pass.
+Nhánh: `feat/ck08-a-integration-20261210`, đã hợp nhất với `main` (PR #2 của nhóm) · Kiểm thử sau hợp nhất: `203/203 pytest` pass.
 
 ## 1. Core AI (thư mục `ck08/`)
 | Module | Vai trò |
@@ -24,10 +24,10 @@ Nhánh: `feat/ck08-a-integration-20261210` · Kiểm thử: `162/162 pytest` pas
 ```
 ollama serve   # OLLAMA_MAX_LOADED_MODELS=1, FLASH_ATTENTION=1, KV_CACHE_TYPE=q8_0
 python -m app.run --database var/portal.sqlite3 --port 8000 --threshold 0.65 \
-  --explain-model qwen3.5:9b --local-ai --m9-model <đường dẫn m9_vi_v2_remake.joblib>
+  --explain-model qwen3.5:9b --local-ai --m9-model models/ck08-20261210/m9_vi_v2_remake.joblib
 ```
 
-## 4. Kết quả kiểm thử bộ 100 câu M7 (`M7_100_cau_thu_hoi_dap.xlsx`)
+## 4. Kết quả kiểm thử bộ 100 câu M7 (đo trên bản nhánh trước khi hợp nhất `main`; cần chạy lại với RAG v2 của `main`) (`M7_100_cau_thu_hoi_dap.xlsx`)
 | Hạng mục | Kết quả |
 |---|---|
 | Trong phạm vi: trả lời có trích dẫn | 44/62 (70,97%) |
@@ -40,5 +40,6 @@ python -m app.run --database var/portal.sqlite3 --port 8000 --threshold 0.65 \
 Lỗi còn lại: 2 câu ngoài phạm vi bị trả lời nhầm (M7-T32, M7-T94); 18 câu trong phạm vi bị từ chối do ngưỡng truy hồi 0,50 / lớp 2 quá chặt trên JD rất ngắn (T01, T08, T11, T12, T23, T24, T48, T50, T52, T56, T57, T59, T61, T64, T69, T70, T71, T72). Hướng xử lý: hạ ngưỡng truy hồi hoặc mở rộng ngữ cảnh đoạn cho JD ngắn, rồi chạy lại bộ 100 câu.
 
 ## 5. Ghi chú
-- Thư mục `demos/` (video, DB demo) không đưa vào commit.
-- Mật khẩu demo không lưu trong repo.
+- Thư mục `demos/` (video MP4, storyboard, kịch bản, DB demo `video_demo.sqlite3`) được đưa vào repo theo yêu cầu; mật khẩu demo chung là mật khẩu thử nghiệm, không dùng cho môi trường thật.
+- Khi hợp nhất với `main`, giữ nền RAG v1/v2, LoRA reranker và M9 của nhóm; bổ sung lên trên: prompt `.md`, `guard.py`, `tokens.py` (đếm token qua `call_ollama`) và `signal_points` của M9.
+- `app/run.py` dùng bản của `main` (có `--lora-adapter`, `--reranker-base`; bỏ `--m9-threshold`).

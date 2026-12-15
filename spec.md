@@ -39,6 +39,8 @@ Giới hạn đang dùng gồm văn bản 1–20.000 ký tự, PDF có lớp ch�
 | Hồ sơ chỉ có ngành học, hoặc có trường giới tính | Gọi gợi ý | Thiếu nhóm kỹ năng/kinh nghiệm trả `profile_incomplete`. Trường ngoài schema hoặc thông tin cá nhân có nhãn trả 422. |
 | Tin v1 còn hạn và đã công khai, v2 chờ sàng lọc | Gọi gợi ý | Chỉ dùng v1, lưu phiên bản danh mục và kết quả theo chủ lượt. |
 | Chấm xong nhưng thiếu trích dẫn giải thích | Mở kết quả gợi ý | Giữ điểm, hạng và tin. Hiện “Chưa đủ căn cứ để giải thích”. |
+| Hồ sơ Năm 4, Năm cuối hoặc Mới tốt nghiệp | Gọi gợi ý với `education` chứa đủ khóa | Giữ giá trị `null` bên trong `education` khi chuyển vào B. |
+| CV/JD Python mẫu hoặc câu hỏi ngoài nguồn | Chạy launcher với `--with-ollama` | Chấm hồ sơ có bằng chứng; trả trích dẫn nguyên văn từ JD hoặc từ chối khi nguồn không đủ. Khi Ollama lỗi, báo không sẵn sàng; không sinh điểm hoặc trích dẫn giả. |
 | M9 trả điểm đúng ngưỡng, dưới ngưỡng, sai phiên bản hoặc lỗi | Nộp phiên bản tin | Giữ rà soát, chờ duyệt hoặc vẫn chờ sàng lọc tương ứng. Bản mới vẫn chờ chuyên viên xử lý. |
 | Lương tối thiểu cao hơn tối đa, hay lương/phụ cấp không nêu | Nộp phiên bản tin | Khoảng đảo trả 422. `not_stated` hợp lệ. |
 
