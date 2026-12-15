@@ -9,6 +9,7 @@ from ck08.scoring import call_ollama
 from ck08 import rag
 from ck08.guard import SAFE_REFUSAL_MESSAGE, guard_question, is_safe_output
 from ck08.prompt_loader import load_prompt
+from ck08.tokens import track_usage
 
 RAG_PROMPT = load_prompt("rag_v1_select")
 EVAL_PROMPT = load_prompt("eval_portal")
@@ -71,12 +72,14 @@ class LocalOllamaAI:
         }
 
     def answer(self, question, sources):
-        if isinstance(question, str) and guard_question(question)["blocked"]:
-            return self._abstain(SAFE_REFUSAL_MESSAGE)
-        out = self._answer_core(question, sources)
-        if not out.get("abstained") and not is_safe_output(out.get("answer")):
-            return self._abstain()
-        return out
+        with track_usage() as usage:
+            if isinstance(question, str) and guard_question(question)["blocked"]:
+                out = self._abstain(SAFE_REFUSAL_MESSAGE)
+            else:
+                out = self._answer_core(question, sources)
+                if not out.get("abstained") and not is_safe_output(out.get("answer")):
+                    out = self._abstain()
+        return {**out, "token_usage": usage.summary()}
 
     def _answer_core(self, question, sources):
         if self.rag_version == "v2":
@@ -181,6 +184,11 @@ class LocalOllamaAI:
                 "model_id": self.chat_model, "mode": "local"}
 
     def evaluate(self, cv, jd):
+        with track_usage() as usage:
+            out = self._evaluate_core(cv, jd)
+        return {**out, "token_usage": usage.summary()}
+
+    def _evaluate_core(self, cv, jd):
         payload = {
             "model": self.chat_model, "stream": False, "think": False, "keep_alive": "2m",
             "options": {"num_ctx": 6144, "num_predict": 512, "temperature": 0, "seed": 42},
