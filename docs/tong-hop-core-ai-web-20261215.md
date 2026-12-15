@@ -40,6 +40,6 @@ python -m app.run --database var/portal.sqlite3 --port 8000 --threshold 0.65 \
 Lỗi còn lại: 2 câu ngoài phạm vi bị trả lời nhầm (M7-T32, M7-T94); 18 câu trong phạm vi bị từ chối do ngưỡng truy hồi 0,50 / lớp 2 quá chặt trên JD rất ngắn (T01, T08, T11, T12, T23, T24, T48, T50, T52, T56, T57, T59, T61, T64, T69, T70, T71, T72). Hướng xử lý: hạ ngưỡng truy hồi hoặc mở rộng ngữ cảnh đoạn cho JD ngắn, rồi chạy lại bộ 100 câu.
 
 ## 5. Ghi chú
-- Thư mục `demos/` (video MP4, storyboard, kịch bản, DB demo `video_demo.sqlite3`) được đưa vào repo theo yêu cầu; mật khẩu demo chung là mật khẩu thử nghiệm, không dùng cho môi trường thật.
+- Kịch bản quay nằm trong `demos/`. Video, storyboard và DB quay thử được tách khỏi cây mã nguồn của nhánh bàn giao hội thoại, lưu trong gói minh chứng riêng. Dùng dữ liệu thử riêng khi quay, không chép đè DB đang dùng.
 - Khi hợp nhất với `main`, giữ nền RAG v1/v2, LoRA reranker và M9 của nhóm; bổ sung lên trên: prompt `.md`, `guard.py`, `tokens.py` (đếm token qua `call_ollama`) và `signal_points` của M9.
 - `app/run.py` dùng bản của `main` (có `--lora-adapter`, `--reranker-base`; bỏ `--m9-threshold`).
