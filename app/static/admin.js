@@ -20,6 +20,14 @@
     hybrid: "Hybrid",
     remote: "Từ xa",
   };
+  const SIGNAL_LABELS = {
+    positive_candidate_fee: "Có khoản phí ứng viên",
+    declared_candidate_fee: "Khai báo có thu phí",
+    informal_contact_channel: "Liên hệ kênh ngoài cổng (Zalo/Telegram/...)",
+    wide_salary_interval: "Khoảng lương rộng bất thường",
+    salary_unpaid_or_wide_mismatch: "Lương mâu thuẫn mô tả",
+    schedule_or_role_mismatch: "Mâu thuẫn ca làm / vị trí",
+  };
 
   let bridge = null;
   let mounted = false;
@@ -57,8 +65,9 @@
 
   function stateBadgeClass(state) {
     if (state === "approved") return "badge ok";
-    if (state === "held_for_review") return "badge warn";
+    if (state === "held_for_review" || state === "needs_info") return "badge warn";
     if (state === "rejected") return "badge danger";
+    if (state === "pending_approval" || state === "pending_screening") return "badge info";
     return "badge";
   }
 
@@ -278,7 +287,7 @@
         const sigBlock = bridge.el("div", null, "job-detail-block");
         sigBlock.append(
           bridge.el("div", "Dấu hiệu cần xem lại", "job-detail-label"),
-          bridge.el("p", signals.map(([k, v]) => `${k}: +${v}`).join(" · "))
+          bridge.el("p", signals.map(([k, v]) => `${SIGNAL_LABELS[k] || k}: +${v}`).join(" · "))
         );
         body.append(sigBlock);
       }
@@ -310,7 +319,9 @@
     noteInput.id = noteInputId;
     noteInput.type = "text";
     noteInput.maxLength = 300;
-    noteInput.placeholder = "Lý do / ghi chú duyệt (tùy chọn)";
+    noteInput.placeholder = j.state === "held_for_review"
+      ? "Bắt buộc nhập lý do nếu duyệt (hoặc ghi chú từ chối)..."
+      : "Lý do / ghi chú duyệt (tùy chọn)";
     noteInput.setAttribute("aria-label", `Lý do / ghi chú duyệt cho ${j.job_id} phiên bản ${j.version}`);
     noteField.append(noteLabel, noteInput);
 
@@ -511,6 +522,7 @@
     if (!isCurrentAdmin(sGen) || seq !== auditSeq) return;
     auditCache = { items: data.items || [], total: Number(data.total || (data.items ? data.items.length : 0)) };
     renderAuditResult();
+    bridge.$("admin-result")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   async function loadMetrics(sGen) {
@@ -539,7 +551,10 @@
       }
     }
     const chartWrap = bridge.$("chart-wrap");
-    if (chartWrap) chartWrap.hidden = false;
+    if (chartWrap) {
+      chartWrap.hidden = false;
+      chartWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
 
   function mount(b) {
@@ -573,19 +588,28 @@
       host.replaceChildren();
       host.append(bridge.el("h3", "Khảo sát tình hình việc làm"));
 
-      const form = bridge.el("form", null, "inline-row");
-      const mkField = (id, ph, val = "") => {
+      const form = bridge.el("form", null, "stack");
+      const mkField = (id, labelText, ph, val = "") => {
+        const wrap = bridge.el("div", null, "field");
+        const lbl = bridge.el("label", labelText);
+        lbl.htmlFor = id;
         const inp = bridge.el("input");
-        inp.id = id; inp.placeholder = ph; inp.value = val; inp.setAttribute("aria-label", ph);
-        return inp;
+        inp.id = id; inp.placeholder = ph; inp.value = val;
+        wrap.append(lbl, inp);
+        return { wrap, inp };
       };
-      const fCode = mkField("sr-code", "Mã đợt (vd: KS-2026-Q4)");
-      const fTitle = mkField("sr-title", "Tên đợt khảo sát");
-      const fCohort = mkField("sr-cohort", "Khóa (vd: K2026)");
-      const fIds = mkField("sr-student-ids", "ID sinh viên (vd: 1,2)");
+      const fCodeWrap = mkField("sr-code", "Mã đợt khảo sát", "vd: KS-2026-Q4");
+      const fTitleWrap = mkField("sr-title", "Tên đợt khảo sát", "vd: Khảo sát việc làm K2026");
+      const fCohortWrap = mkField("sr-cohort", "Khóa sinh viên", "vd: K2026");
+      const fIdsWrap = mkField("sr-student-ids", "ID sinh viên (cách nhau dấu phẩy)", "vd: 1,2");
+      const fCode = fCodeWrap.inp, fTitle = fTitleWrap.inp, fCohort = fCohortWrap.inp, fIds = fIdsWrap.inp;
+      const gridRow = bridge.el("div", null, "two-col");
+      gridRow.append(fCodeWrap.wrap, fTitleWrap.wrap, fCohortWrap.wrap, fIdsWrap.wrap);
       const createBtn = bridge.el("button", "Tạo đợt khảo sát", "btn primary");
       createBtn.type = "submit";
-      form.append(fCode, fTitle, fCohort, fIds, createBtn);
+      const btnRow = bridge.el("div", null, "actions");
+      btnRow.append(createBtn);
+      form.append(gridRow, btnRow);
       form.addEventListener("submit", (ev) => {
         ev.preventDefault();
         const code = fCode.value.trim().replace(/\s*-\s*/g, "-").replace(/\s+/g, "-");
@@ -623,7 +647,7 @@
           bridge.el("h3", `${r.title} (${r.code})`),
           bridge.el("p", `Khóa: ${r.cohort} · Mốc: ${r.snapshot_date}`, "muted"),
         );
-        head.append(info, bridge.el("span", r.status === "open" ? "Đang mở" : "Đã đóng", r.status === "open" ? "badge ok" : "badge"));
+        head.append(info, bridge.el("span", r.status === "open" ? "Đang mở" : "Đã đóng", r.status === "open" ? "badge ok" : "badge muted"));
         card.append(head);
 
         const repBox = bridge.el("div", null, "stack");
@@ -661,7 +685,7 @@
         });
         actions.append(csvBtn);
         if (r.status === "open") {
-          const closeBtn = bridge.el("button", "Đóng đợt", "btn ghost");
+          const closeBtn = bridge.el("button", "Đóng đợt", "btn secondary");
           closeBtn.type = "button";
           closeBtn.onclick = (ev) => bridge.withBusy(ev.currentTarget, async (sg) => {
             await bridge.postJson(`/survey-rounds/${r.id}/close`, {}, undefined, sg);

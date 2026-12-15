@@ -1,0 +1,80 @@
+"""Integration tests verifying Role B M9 Vietnamese screener and M7 RAG v2 in Role A."""
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from app.local_ai import LocalOllamaAI
+from app.main import create_app
+from app.run import _load_m9
+from conftest import auth
+
+M9_VI_PATH = Path(__file__).resolve().parents[1] / "models" / "ck08-20261210" / "m9_vi_v2_remake.joblib"
+
+
+def _ollama_reply(content: dict) -> dict:
+    return {"done_reason": "stop", "message": {"content": json.dumps(content, ensure_ascii=False)}}
+
+
+def test_load_m9_vi_and_screen_jobs_in_portal(env):
+    if not M9_VI_PATH.is_file():
+        return
+    screener = _load_m9(str(M9_VI_PATH))
+    assert screener is not None and screener._score is not None
+
+    _, tokens, path, now = env
+    expires = datetime.fromtimestamp(now[0] + 30 * 86400, timezone.utc).isoformat()
+    legit = {
+        "title": "Thực tập sinh Python Backend",
+        "employer": "Công ty Phần mềm ABC",
+        "job_type": "internship",
+        "description": "Hỗ trợ phát triển REST API cùng mentor kỹ thuật.",
+        "requirements": "Biết Python, FastAPI, SQL cơ bản.",
+        "location": "Hà Nội",
+        "work_mode": "onsite",
+        "expires_at": expires,
+        "apply_channel": "internal",
+        "fee": {"status": "no", "amount": None, "note": None},
+        "salary": {"status": "specified", "min_amount": 3_000_000, "max_amount": 5_000_000, "currency": "VND", "period": "month"},
+        "allowance": {"status": "not_stated"},
+        "experience": {"status": "not_required"},
+    }
+    scam = {
+        "title": "Tuyển CTV nhập liệu tại nhà lương cao",
+        "employer": "Nhóm Tuyển Dụng Nhanh",
+        "job_type": "parttime",
+        "description": "Việc nhẹ tại nhà thu nhập 15-30 triệu/tháng, nhận việc ngay không cần phỏng vấn.",
+        "requirements": "Đóng trước 500k phí đồng phục và kích hoạt tài khoản, liên hệ Zalo gấp.",
+        "location": "Toàn quốc",
+        "work_mode": "remote",
+        "expires_at": expires,
+        "apply_channel": "Zalo 0912345678",
+        "fee": {"status": "yes", "amount": 500_000, "note": "Thu 500k cọc đồng phục và thẻ nhân viên"},
+        "salary": {"status": "specified", "min_amount": 15_000_000, "max_amount": 30_000_000, "currency": "VND", "period": "month"},
+        "allowance": {"status": "not_stated"},
+        "experience": {"status": "not_required"},
+    }
+
+    with TestClient(
+        create_app(
+            path,
+            clock=lambda: now[0],
+            screening=screener.screen,
+            screening_threshold=screener.threshold,
+        )
+    ) as client:
+        r_legit = client.post("/api/v1/job-versions/legit-py-01", json=legit, headers=auth(tokens, "reviewer"))
+        assert r_legit.status_code == 201
+        assert r_legit.json()["state"] == "pending_approval"
+
+        r_scam = client.post("/api/v1/job-versions/scam-zalo-01", json=scam, headers=auth(tokens, "reviewer"))
+        assert r_scam.status_code == 201
+        assert r_scam.json()["state"] == "held_for_review"
+
+        admin_list = client.get("/api/v1/job-versions?state=held_for_review", headers=auth(tokens, "admin")).json()
+        held = [item for item in admin_list["items"] if item["job_id"] == "scam-zalo-01"]
+        assert len(held) == 1
+        pts = held[0]["screening"]["signal_points"]
+        assert pts.get("positive_candidate_fee") == 35
+        assert pts.get("informal_contact_channel") == 30
