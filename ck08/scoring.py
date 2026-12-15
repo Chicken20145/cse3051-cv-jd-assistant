@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .prompt_loader import load_prompt
+from .tokens import record_ollama_call
 
 MODEL = "qwen3.5:9b"
 CHAT_URL = "http://127.0.0.1:11434/api/chat"
@@ -19,8 +20,10 @@ def call_ollama(payload, url=CHAT_URL):
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers={"Content-Type": "application/json"},
     )
-    with build_opener(ProxyHandler({})).open(request, timeout=60) as response:
-        return json.load(response)
+    with build_opener(ProxyHandler({})).open(request, timeout=120) as response:
+        result = json.load(response)
+    record_ollama_call(payload, result)
+    return result
 
 
 class PairTooLarge(ValueError):
