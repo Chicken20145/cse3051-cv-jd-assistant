@@ -78,3 +78,25 @@ def test_load_m9_vi_and_screen_jobs_in_portal(env):
         pts = held[0]["screening"]["signal_points"]
         assert pts.get("positive_candidate_fee") == 35
         assert pts.get("informal_contact_channel") == 30
+
+
+def test_fe_ui_demo_qa_fixes_and_contracts(env):
+    client, _, _, _ = env
+    portal_js = client.get("/static/portal.js").text
+    admin_js = client.get("/static/admin.js").text
+    reviewer_js = client.get("/static/reviewer.js").text
+    css = client.get("/static/portal.css").text
+
+    assert 'navigateTo("viec-lam");' in portal_js
+    assert '$("apps-grid").hidden = role === "admin" || role === "reviewer";' in portal_js
+    assert 'pay.period === "hour" ? "/giờ"' in portal_js
+    assert 'parttime: "Bán thời gian"' in portal_js
+    assert "Ngoài phạm vi / Chưa đủ căn cứ" in portal_js
+    assert "Đang tra cứu tài liệu và kiểm chứng câu trả lời" in portal_js
+    assert "SIGNAL_LABELS" in admin_js
+    assert "Mã đợt khảo sát" in admin_js
+    assert ".badge.info" in css and "white-space: nowrap; flex-shrink: 0;" in css
+    for txt in (portal_js, admin_js, reviewer_js):
+        for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "localStorage", "sessionStorage"):
+            assert forbidden not in txt
+
