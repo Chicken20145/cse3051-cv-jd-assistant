@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ from ck08.prompt_loader import list_prompts, load_prompt
 from ck08.rag import PROMPT as RAG_PROMPT, RAG_V2_GEN_PROMPT, RAG_V2_VERIFY_PROMPT, answer_from_sources
 from ck08.recommend import EXPLANATION_CHECK_PROMPT, EXPLANATION_PROMPT
 from ck08.scoring import SYSTEM as SCORING_SYSTEM
-from ck08.tokens import TokenAccumulator, estimate_tokens, extract_ollama_usage
+from ck08.tokens import TokenAccumulator, estimate_tokens, extract_ollama_usage, record_ollama_call, track_usage
 
 
 def test_all_prompts_extracted_to_markdown():
@@ -84,8 +85,18 @@ def test_local_ai_blocks_injection_before_llm_and_counts_tokens():
     mock_llm.assert_not_called()
     mock_embed.assert_not_called()
     assert out["abstained"] is True
-    assert out["token_usage"]["prompt_tokens"] > 0
-    assert out["token_usage"]["completion_tokens"] == 0
+    assert out["token_usage"] == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "source": "none"}
+    AnswerOut.model_validate(out)
+
+
+def test_local_ai_zero_call_abstain_reports_source_none():
+    ai = LocalOllamaAI(rag_version="v1")
+    with patch("app.local_ai.call_ollama") as mock_llm, patch("app.local_ai.embedding_vectors") as mock_embed:
+        out = ai.answer("Thời gian thực tập tối thiểu là bao lâu?", [])
+    mock_llm.assert_not_called()
+    mock_embed.assert_not_called()
+    assert out["abstained"] is True
+    assert out["token_usage"] == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "source": "none"}
     AnswerOut.model_validate(out)
 
 
@@ -142,3 +153,99 @@ def test_local_ai_answer_counts_tokens_through_call_ollama():
     assert out["abstained"] is False
     assert out["token_usage"] == {"prompt_tokens": 210, "completion_tokens": 25, "total_tokens": 235, "source": "ollama"}
     AnswerOut.model_validate(out)
+
+
+def test_token_usage_rejects_booleans_and_handles_zero_and_mixed():
+    empty_acc = TokenAccumulator()
+    assert empty_acc.summary() == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "source": "none"}
+
+    bool_res = extract_ollama_usage({"prompt_eval_count": True, "eval_count": False}, prompt_text="Xin chào", completion_text="Chào")
+    assert bool_res["source"] == "estimated"
+    assert bool_res["prompt_tokens"] == estimate_tokens("Xin chào")
+    assert bool_res["completion_tokens"] == estimate_tokens("Chào")
+
+    mixed = TokenAccumulator()
+    mixed.record({"prompt_eval_count": 100, "eval_count": 20})
+    mixed.record({}, prompt_text="abc", completion_text="def")
+    s = mixed.summary()
+    assert s["source"] == "estimated"
+    assert s["prompt_tokens"] == 100 + estimate_tokens("abc")
+    assert s["completion_tokens"] == 20 + estimate_tokens("def")
+    assert s["total_tokens"] == s["prompt_tokens"] + s["completion_tokens"]
+
+
+def _make_seq_opener(responses):
+    it = iter(responses)
+
+    class FakeResp:
+        def __init__(self, payload):
+            self.payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, *a):
+            return json.dumps(self.payload).encode("utf-8")
+
+    class SeqOpener:
+        def open(self, request, timeout=None):
+            return FakeResp(next(it))
+
+    return SeqOpener()
+
+
+def test_local_ai_rag_v2_two_pass_sums_actual_and_mixed_tokens():
+    ai = LocalOllamaAI(rag_version="v2", rag_threshold=0.50)
+    sources = [{"id": 9, "version": 1, "kind": "source", "title": "Quy chế", "text": "Thời gian thực tập tối thiểu là 8 tuần."}]
+    gen_resp = {
+        "done_reason": "stop", "prompt_eval_count": 150, "eval_count": 40,
+        "message": {"content": json.dumps({"answerable": True, "evidence_ids": [1], "answer": "Tối thiểu 8 tuần."})},
+    }
+    ver_resp = {
+        "done_reason": "stop", "prompt_eval_count": 90, "eval_count": 12,
+        "message": {"content": json.dumps({"supported": True, "missing_info": False})},
+    }
+    with patch("ck08.rag.embedding_vectors", return_value=([[1.0, 0.0], [0.95, 0.05]], None)), \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([gen_resp, ver_resp])):
+        out = ai.answer("Thời gian thực tập tối thiểu là bao lâu?", sources)
+    assert out["abstained"] is False
+    assert out["token_usage"] == {"prompt_tokens": 240, "completion_tokens": 52, "total_tokens": 292, "source": "ollama"}
+    AnswerOut.model_validate(out)
+
+    ver_no_meta = {
+        "done_reason": "stop",
+        "message": {"content": json.dumps({"supported": True, "missing_info": False})},
+    }
+    with patch("ck08.rag.embedding_vectors", return_value=([[1.0, 0.0], [0.95, 0.05]], None)), \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([gen_resp, ver_no_meta])):
+        mixed_out = ai.answer("Thời gian thực tập tối thiểu là bao lâu?", sources)
+    assert mixed_out["abstained"] is False
+    assert mixed_out["token_usage"]["source"] == "estimated"
+    assert mixed_out["token_usage"]["prompt_tokens"] > 150
+    assert mixed_out["token_usage"]["completion_tokens"] > 40
+    assert mixed_out["token_usage"]["total_tokens"] == (
+        mixed_out["token_usage"]["prompt_tokens"] + mixed_out["token_usage"]["completion_tokens"]
+    )
+    AnswerOut.model_validate(mixed_out)
+
+
+def test_track_usage_isolated_across_concurrent_threads():
+    def worker(p_tok, c_tok):
+        with track_usage() as acc:
+            record_ollama_call(
+                {"messages": [{"role": "user", "content": "q"}]},
+                {"prompt_eval_count": p_tok, "eval_count": c_tok, "message": {"content": "a"}},
+            )
+            return acc.summary()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda pair: worker(*pair), [(10, 5), (20, 7), (30, 9), (40, 11)]))
+    assert results == [
+        {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15, "source": "ollama"},
+        {"prompt_tokens": 20, "completion_tokens": 7, "total_tokens": 27, "source": "ollama"},
+        {"prompt_tokens": 30, "completion_tokens": 9, "total_tokens": 39, "source": "ollama"},
+        {"prompt_tokens": 40, "completion_tokens": 11, "total_tokens": 51, "source": "ollama"},
+    ]
