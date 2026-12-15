@@ -1,0 +1,105 @@
+{
+  "$schema": "https://raw.githubusercontent.com/gmpetrov/agent-screenplay/main/schema/scenario.schema.json",
+  "name": "ck08_demo",
+  "url": "http://127.0.0.1:8000/",
+  "viewport": { "width": 1440, "height": 810 },
+  "typingSpeed": 2.2,
+  "style": {
+    "background": "glacier",
+    "padding": 56,
+    "radius": 14,
+    "cursor": "arrow",
+    "click": "ripple",
+    "maxZoom": 1.5,
+    "frame": "browser",
+    "accent": "#0d7776",
+    "captions": true
+  },
+  "voice": { "enabled": false },
+  "output": { "width": 1920, "height": 1080, "fps": 30, "gif": false },
+  "steps": [
+    {
+      "type": "qa_student",
+      "into": "css=#home-username",
+      "say": "Đăng nhập vai trò Sinh viên để xem gợi ý việc làm theo CV."
+    },
+    {
+      "type": "${CK08_DEMO_PW}",
+      "into": "css=#home-password",
+      "secret": true
+    },
+    {
+      "click": "css=#home-login-form button[type='submit']"
+    },
+    {
+      "wait": "css=#authed-profile-box"
+    },
+    {
+      "select": "css=#cv-picker",
+      "option": "#5 · CV QA Backend Python (v1)"
+    },
+    {
+      "wait": "text=Có căn cứ trích dẫn",
+      "timeout": 90
+    },
+    {
+      "highlight": "css=#home-rec-panel",
+      "zoom": false,
+      "hold": 3.0,
+      "say": "BGE-M3 xếp hạng việc làm đạt ngưỡng 0,65; Qwen 3.5 9B trích nguyên văn từ CV và JD."
+    },
+    {
+      "click": "css=.main-nav a[data-view='hoi-dap']"
+    },
+    {
+      "type": "Thời lượng thực tập doanh nghiệp tối thiểu là bao lâu?",
+      "into": "css=#question",
+      "say": "Sinh viên đặt câu hỏi về quy chế thực tập."
+    },
+    {
+      "click": "css=#question-form button[type='submit']"
+    },
+    {
+      "wait": "text=8 tuần",
+      "timeout": 90
+    },
+    {
+      "highlight": "css=#qa-result",
+      "zoom": false,
+      "hold": 3.0,
+      "say": "Hỏi đáp 2 lớp trả lời theo quy chế gốc kèm nguồn trích dẫn, chặn tuyệt đối dữ liệu CV."
+    },
+    {
+      "click": "css=#logout",
+      "zoom": false
+    },
+    {
+      "wait": "css=#home-username"
+    },
+    {
+      "type": "qa_admin",
+      "into": "css=#home-username",
+      "say": "Đăng nhập Quản trị viên để kiểm tra hàng chờ sàng lọc tin lừa đảo."
+    },
+    {
+      "type": "${CK08_DEMO_PW}",
+      "into": "css=#home-password",
+      "secret": true
+    },
+    {
+      "click": "css=#home-login-form button[type='submit']"
+    },
+    {
+      "wait": "text=Cộng tác viên nhập liệu tại nhà"
+    },
+    {
+      "click": "text=Xem chi tiết mô tả & yêu cầu"
+    },
+    {
+      "highlight": "css=#admin-jobs-list",
+      "zoom": false,
+      "hold": 3.5,
+      "say": "Bộ lọc CPU giữ lại tin có dấu hiệu thu phí cọc và dẫn qua Zalo kèm điểm rủi ro 0,992 cho Admin duyệt."
+    }
+  ]
+}
