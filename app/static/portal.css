@@ -199,6 +199,27 @@ textarea { min-height: 112px; resize: vertical; }
 .divider { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .result-area { margin-top: 14px; }
 .result-area blockquote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.qa-note { margin: 4px 0 0; }
+.qa-token-summary {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 12px; margin-bottom: 12px; font-weight: 500;
+}
+.qa-thread { display: flex; flex-direction: column; gap: 14px; margin: 0 0 16px; }
+.qa-turn {
+  border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+  background: var(--surface); display: flex; flex-direction: column; gap: 10px;
+}
+.qa-question {
+  background: var(--accent-soft); border: 1px solid #bfe3d3; border-radius: 8px;
+  padding: 10px 12px; overflow-wrap: anywhere;
+}
+.qa-question p { margin: 2px 0 0; font-weight: 500; }
+.qa-role { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--accent-hover); }
+.qa-answer { display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.qa-meta { align-items: center; }
+.qa-citations blockquote { margin: 4px 0 0; font-size: 14px; }
+.qa-retry { align-self: flex-start; }
+.qa-form { padding-top: 12px; border-top: 1px solid var(--line); }
 
 dialog {
   max-width: 480px; width: calc(100% - 32px); border: 1px solid var(--line);

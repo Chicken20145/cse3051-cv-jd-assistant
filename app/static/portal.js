@@ -47,7 +47,7 @@ function isAuthed() { return Boolean(user && (token || authMode === "cookie")); 
 let statusTimer = null;
 let activeView = "viec-lam", jobsState = { items: [], total: 0, limit: 20, offset: 0 }, jobCache = new Map();
 let appliedJobs = new Set(), knownLocations = new Set(), searchTimer = null;
-let drafts = new Map(), profileOverrides = new Map(), cvPdfUrls = new Map(), reqCtrl = null, sessionGen = 0, selGen = 0, recSeq = 0, cvSeq = 0, jobSeq = 0, authSeq = 0;
+let drafts = new Map(), profileOverrides = new Map(), cvPdfUrls = new Map(), reqCtrl = null, qaChat = null, sessionGen = 0, selGen = 0, recSeq = 0, cvSeq = 0, jobSeq = 0, authSeq = 0;
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -1038,7 +1038,8 @@ function resetAllSession() {
   $("pending-file-note").hidden = true;
   fillSelect($("cv-picker"), []); fillSelect($("cv"), []);
   $("rec-result").replaceChildren(el("p", "Đăng nhập và chọn CV để xem việc làm phù hợp.", "muted"));
-  $("qa-result").replaceChildren();
+  if (qaChat) qaChat.reset();
+  else $("qa-result").replaceChildren();
   $("apps-list").replaceChildren(el("p", "Đăng nhập để xem lịch sử đơn ứng tuyển, bản nháp và khảo sát việc làm.", "muted"));
   $("admin-result").replaceChildren();
   syncCvEditors();
@@ -1208,6 +1209,7 @@ if ($("change-password-form")) $("change-password-form").addEventListener("submi
       }, undefined, sGen);
       if (sGen !== sessionGen) return;
       csrfToken = res.csrf_token || csrfToken;
+      if (qaChat) qaChat.reset();
       $("change-password-form").reset();
       $("change-password-dialog").close();
       setStatus("Đã đổi mật khẩu và đăng xuất các phiên khác.");
@@ -1371,38 +1373,29 @@ $("document-form").addEventListener("submit", (e) => {
   });
 });
 
-$("question-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const box = $("qa-result");
-  box.replaceChildren(el("p", "Đang tra cứu tài liệu và kiểm chứng câu trả lời…", "muted"));
-  withBusy(e.submitter, async (sGen) => {
-    try {
-      const data = await postJson("/answers", { question: $("question").value }, reqCtrl?.signal, sGen);
-      if (sGen !== sessionGen) return;
-      box.replaceChildren();
-      const head = el("div", null, "job-meta");
-      head.append(data.abstained
-        ? el("span", "Ngoài phạm vi / Chưa đủ căn cứ", "badge warn")
-        : el("span", "Có căn cứ trích dẫn", "badge ok"));
-      if (data.token_usage && typeof data.token_usage.total_tokens === "number") {
-        const u = data.token_usage;
-        head.append(el("span", `Token: ${u.total_tokens} (${u.prompt_tokens} vào · ${u.completion_tokens} ra)`, "muted"));
-      }
-      box.append(head);
-      if (data.abstained) {
-        box.append(el("div", data.answer, "alert-box"));
-      } else {
-        box.append(el("p", data.answer));
-      }
-      for (const c of data.citations || []) box.append(el("blockquote", `${docTitle(c.document_id)}: “${c.quote}”`));
-    } catch (err) {
-      if (!err.stale && err.name !== "AbortError" && sGen === sessionGen) {
-        box.replaceChildren(el("div", err.message || "Không thể gửi câu hỏi lúc này.", "alert-box"));
-      }
-      throw err;
-    }
+if (window.CK08QaChat?.createQaChat) {
+  qaChat = window.CK08QaChat.createQaChat({
+    document,
+    elements: {
+      form: $("question-form"),
+      input: $("question"),
+      submitBtn: $("qa-submit"),
+      list: $("qa-result"),
+      summary: $("qa-token-summary"),
+      clearBtn: $("qa-clear"),
+      copyBtn: $("qa-copy"),
+    },
+    askApi: (question, signal, sGen) => postJson("/answers", { question }, signal, sGen),
+    getSessionGen: () => sessionGen,
+    docTitle,
+    setStatus,
+    labels: {
+      loading: "Đang tra cứu tài liệu và kiểm chứng câu trả lời…",
+      abstained: "Ngoài phạm vi / Chưa đủ căn cứ",
+      grounded: "Có căn cứ trích dẫn",
+    },
   });
-});
+}
 
 $("cancel").onclick = invalidateConfirm;
 $("confirmation").addEventListener("cancel", () => { pendingConfirm = null; });

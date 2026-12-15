@@ -74,7 +74,6 @@ class LocalOllamaAI:
     def answer(self, question, sources):
         with track_usage() as usage:
             if isinstance(question, str) and guard_question(question)["blocked"]:
-                usage.record(prompt_text=question)
                 out = self._abstain(SAFE_REFUSAL_MESSAGE)
             else:
                 out = self._answer_core(question, sources)

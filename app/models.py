@@ -86,7 +86,7 @@ class TokenUsage(StrictModel):
     prompt_tokens: Annotated[int, Field(ge=0)]
     completion_tokens: Annotated[int, Field(ge=0)]
     total_tokens: Annotated[int, Field(ge=0)]
-    source: Literal["ollama", "estimated"]
+    source: Literal["ollama", "estimated", "none"]
 
 
 class EvaluationResult(StrictModel):

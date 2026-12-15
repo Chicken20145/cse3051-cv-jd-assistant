@@ -20,7 +20,7 @@ def extract_ollama_usage(
     if isinstance(response, dict):
         p_cnt = response.get("prompt_eval_count")
         c_cnt = response.get("eval_count")
-        if isinstance(p_cnt, int) and p_cnt >= 0 and isinstance(c_cnt, int) and c_cnt >= 0:
+        if type(p_cnt) is int and p_cnt >= 0 and type(c_cnt) is int and c_cnt >= 0:
             return {
                 "prompt_tokens": p_cnt,
                 "completion_tokens": c_cnt,
@@ -61,7 +61,14 @@ class TokenAccumulator:
         return usage
 
     def summary(self) -> dict[str, int | str]:
-        source = "ollama" if self.calls > 0 and self.all_ollama else "estimated"
+        if self.calls == 0:
+            return {
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+                "source": "none",
+            }
+        source = "ollama" if self.all_ollama else "estimated"
         return {
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
