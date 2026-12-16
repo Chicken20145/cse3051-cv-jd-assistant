@@ -8,7 +8,14 @@ from app.local_ai import EVAL_PROMPT, RAG_PROMPT as LOCAL_RAG_PROMPT, LocalOllam
 from app.models import AnswerOut
 from ck08.guard import guard_question, is_safe_output
 from ck08.prompt_loader import list_prompts, load_prompt
-from ck08.rag import PROMPT as RAG_PROMPT, RAG_V2_GEN_PROMPT, RAG_V2_VERIFY_PROMPT, answer_from_sources
+from ck08.rag import (
+    PROMPT as RAG_PROMPT,
+    RAG_V2_GEN_PROMPT,
+    RAG_V2_VERIFY_PROMPT,
+    answer_from_sources,
+    ask_v2,
+    clean_answer_text,
+)
 from ck08.recommend import EXPLANATION_CHECK_PROMPT, EXPLANATION_PROMPT
 from ck08.scoring import SYSTEM as SCORING_SYSTEM
 from ck08.tokens import TokenAccumulator, estimate_tokens, extract_ollama_usage, record_ollama_call, track_usage
@@ -249,3 +256,51 @@ def test_track_usage_isolated_across_concurrent_threads():
         {"prompt_tokens": 30, "completion_tokens": 9, "total_tokens": 39, "source": "ollama"},
         {"prompt_tokens": 40, "completion_tokens": 11, "total_tokens": 51, "source": "ollama"},
     ]
+
+
+def test_local_ai_v1_blocks_cv_at_shared_adapter_layer():
+    ai = LocalOllamaAI(rag_version="v1", rag_threshold=0.50)
+    sources = [
+        {"id": 1, "version": 1, "kind": "cv", "title": "CV A", "text": "Dự án tổng hợp số 941."},
+        {"id": 3, "version": 1, "kind": "jd", "title": "JD Python", "text": "Yêu cầu Python SQLite FastAPI."},
+    ]
+    fake = {"done_reason": "stop", "prompt_eval_count": 50, "eval_count": 5, "message": {"content": '{"evidence_id": null}'}}
+    with patch("app.local_ai.embedding_vectors", return_value=([[1.0, 0.0], [0.8, 0.2]], None)) as emb, \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([fake])):
+        out = ai.answer("Dự án 941 của ai?", sources)
+    assert not any("941" in t for t in emb.call_args.args[0][1:])
+    assert out["abstained"] is True and [r["document_id"] for r in ai.last_retrieved] == [3]
+    AnswerOut.model_validate(out)
+
+
+def test_clean_answer_text_and_v2_top_k_telemetry_and_citations():
+    raw = "JD Python tổng hợp (evidence_id: 2) và Thông báo [nguồn evidence_id 1] (document_title 'JD Python')."
+    assert clean_answer_text(raw) == "JD Python tổng hợp và Thông báo."
+    assert clean_answer_text("Theo evidence_id 3, hạn nộp là 15/01/2027.") == "Theo hạn nộp là 15/01/2027."
+
+    chunks = [{"chunk_id": f"{i}@1/0", "document_id": i, "version": 1, "section": f"JD {i} tổng hợp", "kind": "jd", "text": f"Thực tập {6+i} tuần."} for i in range(1, 7)]
+    vecs = [[1.0, 0.0], [0.95, 0.05], [0.9, 0.1], [0.85, 0.15], [0.8, 0.2], [0.75, 0.25], [0.4, 0.9]]
+    gen = {"done_reason": "stop", "message": {"content": json.dumps({"answerable": True, "evidence_ids": [1, 2, 3, 4], "answer": "Tổng hợp cả JD 5 tổng hợp (evidence_id: 1)."})}}
+    ver = {"done_reason": "stop", "message": {"content": '{"supported": true, "missing_info": false}'}}
+    with patch("ck08.rag.embedding_vectors", return_value=(vecs, None)), \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([gen, ver])):
+        res = ask_v2("Tổng hợp 5 JD?", chunks, 0.50)
+    assert res["status"] == "answered" and res["answer"] == "Tổng hợp cả JD 5 tổng hợp."
+    assert [r["document_id"] for r in res["retrieved"]] == [1, 2, 3]
+    assert [c["document_id"] for c in res["citations"]] == [1, 2, 3, 4, 5]
+
+    admit = {"done_reason": "stop", "message": {"content": json.dumps({"answerable": True, "evidence_ids": [1], "answer": "Tài liệu này không đề cập số năm kinh nghiệm."})}}
+    with patch("ck08.rag.embedding_vectors", return_value=(vecs, None)), \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([admit])):
+        ref = ask_v2("Yêu cầu mấy năm kinh nghiệm?", chunks, 0.50)
+    assert ref["status"] == "insufficient_evidence" and ref["reason"] == "answer_admits_missing_info"
+
+    ai = LocalOllamaAI(rag_version="v2", rag_threshold=0.50)
+    srcs = [{"id": 3, "version": 1, "kind": "jd", "title": "JD Python", "text": "Thực tập 8 tuần."}]
+    g2 = {"done_reason": "stop", "message": {"content": '{"answerable": true, "evidence_ids": [1], "answer": "Thực tập 8 tuần (evidence_id: 1)."}'}}
+    with patch("ck08.rag.embedding_vectors", return_value=([[1.0, 0.0], [0.9, 0.1]], None)), \
+         patch("ck08.scoring.build_opener", return_value=_make_seq_opener([g2, ver])):
+        out = ai.answer("Thời gian thực tập?", srcs)
+    assert out["abstained"] is False and out["answer"] == "Thực tập 8 tuần."
+    assert len(ai.last_retrieved) == 1 and ai.last_retrieved[0]["document_id"] == 3 and "score" in ai.last_retrieved[0]
+    AnswerOut.model_validate(out)

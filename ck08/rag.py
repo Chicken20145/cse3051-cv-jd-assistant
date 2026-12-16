@@ -24,6 +24,31 @@ ALLOWED_RAG_KINDS = ("jd", "source")
 RAG_V2_GEN_PROMPT = load_prompt("rag_v2_generate")
 RAG_V2_VERIFY_PROMPT = load_prompt("rag_v2_verify")
 
+_INTERNAL_VAR_BRACKETED = re.compile(
+    r"\s*[\(\[]\s*(?:[^)\]]*?\b)?(?:evidence_ids?|document_title|chunk_id)\b[^)\]]*[\)\]]",
+    re.IGNORECASE,
+)
+_INTERNAL_EVIDENCE_INLINE = re.compile(
+    r"\b(?:nguồn\s+)?evidence_ids?(?:\s*[:=]?\s*\[?[0-9,\s]+\]?)?",
+    re.IGNORECASE,
+)
+_INTERNAL_CHUNK_INLINE = re.compile(r"\bchunk_id(?:\s*[:=]?\s*\S+)?", re.IGNORECASE)
+_INTERNAL_TITLE_INLINE = re.compile(r"\bdocument_title\s*[:=]?\s*", re.IGNORECASE)
+_ADMITS_MISSING_RE = re.compile(r"tài liệu(?: này)? không (?:đề cập|nêu|có thông tin)", re.IGNORECASE)
+
+
+def clean_answer_text(text: str) -> str:
+    """Remove accidentally leaked internal schema identifiers from generated answers."""
+    if not isinstance(text, str):
+        return ""
+    cleaned = _INTERNAL_VAR_BRACKETED.sub("", text)
+    cleaned = _INTERNAL_EVIDENCE_INLINE.sub("", cleaned)
+    cleaned = _INTERNAL_CHUNK_INLINE.sub("", cleaned)
+    cleaned = _INTERNAL_TITLE_INLINE.sub("", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"\s+([,.;:?!])", r"\1", cleaned)
+    return cleaned.strip()
+
 
 def split_markdown(source, document_id, version):
     # shortcut: one chunk per annotated heading; add paragraph splitting when importing longer documents.
@@ -156,7 +181,7 @@ def answer_multi_source(question, top_chunks, result):
     if not top_chunks:
         return {**result, "status": "insufficient_evidence", "reason": "insufficient_source"}
     sources = [
-        {"evidence_id": i, "document_title": chunk["section"], "chunk_id": chunk["chunk_id"], "text": chunk["text"]}
+        {"evidence_id": i, "document_title": chunk["section"], "text": chunk["text"]}
         for i, chunk in enumerate(top_chunks, 1)
     ]
     try:
@@ -190,7 +215,7 @@ def answer_multi_source(question, top_chunks, result):
     if any(type(eid) is not int or not 1 <= eid <= len(top_chunks) for eid in raw_ids):
         return {**result, "status": "insufficient_evidence", "reason": "unverified_citation"}
 
-    answer = output["answer"].strip() if isinstance(output["answer"], str) else ""
+    answer = clean_answer_text(output["answer"]) if isinstance(output["answer"], str) else ""
     if not output["answerable"] or not raw_ids or not answer:
         return {**result, "status": "insufficient_evidence", "reason": "insufficient_source"}
 
@@ -203,6 +228,17 @@ def answer_multi_source(question, top_chunks, result):
         cited_for_verify.append({"document_title": chunk["section"], "text": chunk["text"]})
         citations.append({**{k: v for k, v in chunk.items() if k != "text"}, "excerpt": chunk["text"]})
 
+    answer_lower = answer.lower()
+    for idx, chunk in enumerate(top_chunks, 1):
+        title = (chunk.get("section") or "").strip()
+        if idx not in seen and len(title) >= 4 and title.lower() in answer_lower:
+            seen.add(idx)
+            cited_for_verify.append({"document_title": chunk["section"], "text": chunk["text"]})
+            citations.append({**{k: v for k, v in chunk.items() if k != "text"}, "excerpt": chunk["text"]})
+
+    if len(citations) == 1 and _ADMITS_MISSING_RE.search(answer):
+        return {**result, "status": "insufficient_evidence", "reason": "answer_admits_missing_info"}
+
     try:
         verified = verify_grounded_answer(question, cited_for_verify, answer, model=result["answer_model"])
     except (OSError, KeyError, TypeError, ValueError):
@@ -212,7 +248,7 @@ def answer_multi_source(question, top_chunks, result):
     return {**result, "status": "answered", "reason": "grounded", "answer": answer, "citations": citations}
 
 
-def _run_rag_batch(questions, chunks, threshold, answer_fn, *, model=MODEL):
+def _run_rag_batch(questions, chunks, threshold, answer_fn, *, model=MODEL, top_k=3):
     questions = list(questions)
     if any(not isinstance(q, str) or not q.strip() or len(q.encode("utf-8")) > 1000 for q in questions):
         raise ValueError("Provide a question of at most 1000 UTF-8 bytes")
@@ -244,17 +280,19 @@ def _run_rag_batch(questions, chunks, threshold, answer_fn, *, model=MODEL):
         for chunk, vector in zip(chunks, corpus_vectors, strict=True):
             similarity = math.fsum(a * b for a, b in zip(query, vector, strict=True))
             ranked.append((max(-1.0, min(1.0, similarity)), chunk))
-        top = sorted(ranked, key=lambda item: (-item[0], item[1]["chunk_id"]))[:3]
+        ranked_sorted = sorted(ranked, key=lambda item: (-item[0], item[1]["chunk_id"]))
+        top_report = ranked_sorted[:3]
+        top_synth = ranked_sorted[:top_k]
         result = empty_result()
         result["retrieved"] = [
             {**{key: value for key, value in chunk.items() if key != "text"}, "score": score}
-            for score, chunk in top
+            for score, chunk in top_report
         ]
-        result["score"] = top[0][0]
+        result["score"] = top_report[0][0]
         if result["score"] < threshold:
             results.append({**result, "status": "insufficient_evidence", "reason": "below_threshold"})
         else:
-            results.append(answer_fn(question, [chunk for _, chunk in top], result))
+            results.append(answer_fn(question, [chunk for _, chunk in top_synth], result))
     return results
 
 
@@ -263,14 +301,16 @@ def ask_many(questions, chunks, threshold):
     return _run_rag_batch(questions, chunks, threshold, answer_from_sources)
 
 
-def ask_many_v2(questions, chunks, threshold, *, model=MODEL):
+def ask_many_v2(questions, chunks, threshold, *, model=MODEL, top_k=5):
     """Evaluate questions using multi-source chunk citations, strict verifier, and CV-exclusion guard."""
-    return _run_rag_batch(questions, filter_authorized_chunks(chunks), threshold, answer_multi_source, model=model)
+    return _run_rag_batch(
+        questions, filter_authorized_chunks(chunks), threshold, answer_multi_source, model=model, top_k=top_k
+    )
 
 
-def ask_v2(question, chunks, threshold, *, model=MODEL):
+def ask_v2(question, chunks, threshold, *, model=MODEL, top_k=5):
     """Answer one question using the upgraded multi-source verified RAG pipeline."""
-    return ask_many_v2([question], chunks, threshold, model=model)[0]
+    return ask_many_v2([question], chunks, threshold, model=model, top_k=top_k)[0]
 
 
 def main():

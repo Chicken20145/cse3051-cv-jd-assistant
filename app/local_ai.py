@@ -57,6 +57,14 @@ def _verbatim_spans(sources):
     return spans
 
 
+def _filter_authorized_sources(sources):
+    """Drop CV and invalid-kind documents at the shared adapter layer (both v1 and v2)."""
+    return [
+        src for src in (sources or [])
+        if isinstance(src, dict) and (src.get("kind") is None or src.get("kind") in ("jd", "source"))
+    ]
+
+
 class LocalOllamaAI:
     def __init__(self, chat_model="qwen2.5:3b", rag_threshold=0.50, rag_version="v1"):
         if rag_version not in ("v1", "v2"):
@@ -64,6 +72,7 @@ class LocalOllamaAI:
         self.chat_model = chat_model
         self.rag_threshold = rag_threshold
         self.rag_version = rag_version
+        self.last_retrieved = []
 
     def _abstain(self, message="Chưa tìm thấy thông tin đủ căn cứ trong tài liệu hiện có."):
         return {
@@ -72,6 +81,7 @@ class LocalOllamaAI:
         }
 
     def answer(self, question, sources):
+        self.last_retrieved = []
         with track_usage() as usage:
             if isinstance(question, str) and guard_question(question)["blocked"]:
                 out = self._abstain(SAFE_REFUSAL_MESSAGE)
@@ -82,6 +92,7 @@ class LocalOllamaAI:
         return {**out, "token_usage": usage.summary()}
 
     def _answer_core(self, question, sources):
+        sources = _filter_authorized_sources(sources)
         if self.rag_version == "v2":
             return self._answer_v2(question, sources)
         if not sources:
@@ -96,6 +107,16 @@ class LocalOllamaAI:
              for idx, v in enumerate(vectors[1:])),
             key=lambda item: -item[0],
         )[:8]
+        self.last_retrieved = [
+            {
+                "chunk_id": f"{spans[idx][0]['id']}@{spans[idx][0]['version']}/{idx}",
+                "document_id": spans[idx][0]["id"],
+                "version": spans[idx][0]["version"],
+                "section": spans[idx][0].get("title", ""),
+                "score": round(score, 6),
+            }
+            for score, idx in ranked[:3]
+        ]
         if not ranked or ranked[0][0] < self.rag_threshold:
             return self._abstain()
         top_spans = [spans[idx] for _, idx in ranked]
@@ -162,6 +183,7 @@ class LocalOllamaAI:
         if not chunks:
             return self._abstain()
         result = rag.ask_v2(question, chunks, self.rag_threshold, model=self.chat_model)
+        self.last_retrieved = list(result.get("retrieved") or [])[:3]
         if result["status"] == "degraded":
             raise OSError("Local document answer unavailable")
         if result["status"] != "answered":
