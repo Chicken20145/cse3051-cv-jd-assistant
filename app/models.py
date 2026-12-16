@@ -82,6 +82,13 @@ class Criterion(StrictModel):
     explanation: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 
 
+class TokenUsage(StrictModel):
+    prompt_tokens: Annotated[int, Field(ge=0)]
+    completion_tokens: Annotated[int, Field(ge=0)]
+    total_tokens: Annotated[int, Field(ge=0)]
+    source: Literal["ollama", "estimated", "none"]
+
+
 class EvaluationResult(StrictModel):
     score: Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
     criteria: Annotated[list[Criterion], Field(min_length=1, max_length=30)]
@@ -89,6 +96,7 @@ class EvaluationResult(StrictModel):
     model_id: Title
     rubric_version: Title
     mode: Literal["local", "cloud"]
+    token_usage: TokenUsage | None = None
 
 
 class EvaluationOut(Pair):
@@ -118,6 +126,7 @@ class AnswerOut(StrictModel):
     citations: Annotated[list[Citation], Field(max_length=10)]
     model_id: Title
     mode: Literal["local", "cloud"]
+    token_usage: TokenUsage | None = None
 
     @model_validator(mode="after")
     def supported_or_abstained(self):

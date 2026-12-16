@@ -50,3 +50,7 @@ Codex đối chiếu JSON hồ sơ, viết ca kiểm thử và nối bộ BGE-M3
 
 ## Cập nhật 11/12/2026
 Codex trực tiếp hợp nhất mã web/API với nhánh Ollama và gói mô hình bàn giao ngày 10/12/2026, bổ sung kiểm thử hợp đồng, kiểm tra SHA-256 và đồng bộ URD/SRS v0.4. Các trợ lý Codex rà soát độc lập mã và bản tài liệu kết xuất. Không có lượt Antigravity triển khai mới trong phần việc này. Người dùng cần rà soát, hiểu và xác nhận bản bàn giao; nội dung này không thay biên bản phê duyệt của thành viên.
+
+## Cập nhật 15/12/2026
+
+Theo yêu cầu của người phụ trách web, Antigravity Gemini 4 Neon Medium triển khai hội thoại hỏi đáp và bộ đếm token trong worktree riêng, sử dụng skill delegating-to-antigravity, aiproxy-budget-balancer, test-driven-development và verification-before-completion. Có hai lượt sửa trong giới hạn 12 tệp và 800 dòng, bản cuối 769 dòng. Codex và một trợ lý Codex rà mã độc lập. Codex kiểm tra 207 bài Python, 18 kiểm thử con và 8 ca JavaScript đều qua, đồng thời thử trình duyệt với dữ liệu và phản hồi kiểm thử có kiểm soát. Bộ 100 câu trên Ollama thật chưa chạy lại. Codex phụ trách commit, nhánh bàn giao, CI và tài liệu, không tự xác nhận phê duyệt thay nhóm.

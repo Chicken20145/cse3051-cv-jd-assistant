@@ -69,6 +69,26 @@ def review_flags(job):
     return flags
 
 
+SIGNAL_POINT_WEIGHTS = {
+    "positive_candidate_fee": 35,
+    "declared_candidate_fee": 35,
+    "informal_contact_channel": 30,
+    "wide_salary_interval": 20,
+    "salary_unpaid_or_wide_mismatch": 25,
+    "schedule_or_role_mismatch": 25,
+}
+
+
+def _signal_points_from_flags(flags: list[dict]) -> dict[str, int]:
+    """Map explainable review flags to bounded integer signal points for portal screening_json."""
+    points = {}
+    for flag in flags[:20]:
+        code = str(flag.get("code") or "")[:100]
+        if code:
+            points[code] = int(SIGNAL_POINT_WEIGHTS.get(code, 20))
+    return points
+
+
 @dataclass(frozen=True)
 class M9Pilot:
     threshold: float
@@ -281,10 +301,12 @@ class M9Vietnamese:
         flags = extract_m9_vi_flags(job)
         row = [full_text, flags["flag_fee_declared"], flags["flag_informal_channel"]]
 
+        flags_list = vi_review_flags(job)
         result = {
             "job_id": job_id, "version": version, "mode": "ck08_vi_v2", "model_id": VI_MODEL_ID,
             "threshold": self.threshold, "risk_score": None, "status": "screening_unavailable",
-            "decision": "pending_screening", "review_flags": vi_review_flags(job),
+            "decision": "pending_screening", "review_flags": flags_list,
+            "signal_points": _signal_points_from_flags(flags_list),
         }
         if self._score is None:
             return result

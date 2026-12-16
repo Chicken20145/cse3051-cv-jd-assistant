@@ -97,5 +97,7 @@ A và C đối chiếu hướng dẫn nộp chính thức, mã nhóm, thông tin
 - [x] Nối hỏi đáp đa nguồn với kiểm chứng lần hai và kiểm tra trích dẫn gốc.
 - [x] Đồng bộ URD/SRS v0.4, bản Word và Markdown; bỏ phân công cá nhân khỏi đặc tả sản phẩm.
 - [ ] Kiểm chứng suy luận LoRA thật khi đủ mô hình nền và môi trường; nhận mã tái hiện Qwen strict nếu cần dùng cấu hình đó.
+- [x] **A (Hội thoại Hỏi đáp & đo token):** giao diện hỏi đáp đa lượt lưu trong RAM trang (`app/static/qa-chat.js`, `portal.js`, `index.html`, `portal.css`), có Xóa/Sao chép hội thoại, xóa sạch khi đổi phiên/mật khẩu, hạch toán trung thực `token_usage.source` (`ollama|estimated|none`) và kiểm thử đơn vị Python/Node (`tests/test_prompts_guard_tokens.py`, `tests/test_chat_ui.js`); chi tiết bàn giao cho B ở [chat-token-handoff.md](chat-token-handoff.md).
+- [ ] **A + B:** kiểm chứng end-to-end 100 câu hỏi Hỏi đáp trên Ollama thật (chưa chạy; chưa đạt mốc 100/100).
 - [ ] Hoàn tất nhãn mới/đổi nội dung và nghiệm thu độc lập theo SRS.
-- [ ] Hợp nhất vào main khi đủ CI và phê duyệt; chưa xóa các nhánh chưa được đưa vào main.
+- [ ] Hợp nhất vào main khi đủ CI và phê duyệt (gồm xử lý cổng PR #3 <200 dòng và tệp nhị phân bởi Codex); chưa xóa các nhánh chưa được đưa vào main.

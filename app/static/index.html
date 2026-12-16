@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/portal.css">
   <script defer src="/static/reviewer.js"></script>
   <script defer src="/static/admin.js"></script>
+  <script defer src="/static/qa-chat.js"></script>
   <script defer src="/static/portal.js"></script>
 </head>
 <body>
@@ -113,17 +114,17 @@
             <div class="filter-bar">
               <div class="field">
                 <label for="job-search">Từ khóa</label>
-                <input id="job-search" type="search" list="job-search-list" placeholder="Ví dụ: intern, backend, tên công ty...">
+                <input id="job-search" type="search" list="job-search-list" placeholder="Ví dụ: intern, backend...">
                 <datalist id="job-search-list"></datalist>
               </div>
               <div class="field">
                 <label for="job-location">Địa điểm</label>
-                <input id="job-location" type="search" list="job-location-list" placeholder="Ví dụ: Hà Nội, TP. Hồ Chí Minh, Đà Nẵng...">
+                <input id="job-location" type="search" list="job-location-list" placeholder="Ví dụ: Hà Nội, TP.HCM...">
                 <datalist id="job-location-list"></datalist>
               </div>
               <div class="field">
                 <label for="job-salary">Mốc lương</label>
-                <input id="job-salary" type="search" list="job-salary-list" placeholder="Ví dụ: 5 triệu, 10 triệu, Thỏa thuận...">
+                <input id="job-salary" type="search" list="job-salary-list" placeholder="Ví dụ: Từ 5 triệu, Thỏa thuận...">
                 <datalist id="job-salary-list">
                   <option value="Thỏa thuận"></option>
                   <option value="Từ 3 triệu"></option>
@@ -315,12 +316,22 @@
 
     <section id="view-hoi-dap" class="view" data-view-panel="hoi-dap" hidden aria-labelledby="qa-title">
       <div class="panel">
-        <h2 id="qa-title">Hỏi đáp quy chế và thực tập</h2>
-        <form id="question-form" class="stack">
+        <div class="panel-head qa-toolbar">
+          <div>
+            <h2 id="qa-title">Hỏi đáp quy chế và thực tập</h2>
+            <p class="muted qa-note">Hội thoại chỉ lưu tạm trên trang này và được xóa khi đăng xuất. Mỗi câu hỏi được tra cứu độc lập.</p>
+          </div>
+          <div class="actions">
+            <button id="qa-copy" class="btn secondary" type="button" disabled>Sao chép hội thoại</button>
+            <button id="qa-clear" class="btn ghost" type="button" disabled>Xóa hội thoại</button>
+          </div>
+        </div>
+        <div id="qa-token-summary" class="qa-token-summary muted" aria-live="polite" hidden></div>
+        <div id="qa-result" class="qa-thread result-area" role="log" aria-live="polite" aria-label="Nội dung hội thoại hỏi đáp"></div>
+        <form id="question-form" class="qa-form stack">
           <div class="field"><label for="question">Câu hỏi của bạn</label><input id="question" required maxlength="2000" placeholder="Ví dụ: Đợt thực tập kéo dài bao lâu?"></div>
-          <button class="btn primary" type="submit">Gửi câu hỏi</button>
+          <div class="actions"><button id="qa-submit" class="btn primary" type="submit">Gửi câu hỏi</button></div>
         </form>
-        <div id="qa-result" class="result-area" aria-live="polite"></div>
       </div>
     </section>
 
